@@ -1,0 +1,9 @@
+# Loads every dashboard JSON in /var/lib/grafana/dashboards (infrastructure/grafana/dashboards).
+apiVersion: 1
+providers:
+  - name: ride-intelligence
+    folder: Ride Intelligence
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

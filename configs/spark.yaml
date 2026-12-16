@@ -1,0 +1,11 @@
+# Spark runs in local mode inside the pipeline container (Docker has ~8 GB; container limit 6 GB).
+master: "local[6]"
+driver_memory: "3g"          # SPARK_DRIVER_MEMORY overrides
+conf:
+  spark.sql.session.timeZone: "UTC"                  # all stored timestamps are UTC
+  spark.sql.sources.partitionOverwriteMode: "dynamic" # re-running a month replaces only that month
+  spark.sql.shuffle.partitions: "48"
+  spark.sql.adaptive.enabled: "true"
+  spark.sql.parquet.compression.codec: "zstd"
+  spark.ui.showConsoleProgress: "false"
+  spark.driver.extraJavaOptions: "-Duser.timezone=UTC"

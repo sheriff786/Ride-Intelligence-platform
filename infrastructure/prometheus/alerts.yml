@@ -1,0 +1,65 @@
+# Alert rules. Visible at http://localhost:9090/alerts and on the Grafana dashboard.
+# (No Alertmanager: notifications would need an outside service; the rules still evaluate.)
+groups:
+  - name: api
+    rules:
+      - alert: ApiDown
+        expr: up{job="api"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "API is not answering /metrics"
+          description: "API is not answering /metrics for 1 min"
+
+      - alert: ApiSlowP95
+        expr: histogram_quantile(0.95, sum by (le) (rate(api_request_seconds_bucket[5m]))) > 0.5
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "API p95 latency above 500 ms for 5 min ({{ $value | humanizeDuration }})"
+          description: "API p95 latency above 500 ms for 5 min"
+
+      - alert: ApiErrors
+        expr: sum(rate(api_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(api_requests_total[5m])), 1e-9) > 0.01
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "More than 1% of API requests fail with 5xx"
+          description: "More than 1% of API requests fail with 5xx"
+
+  - name: stream
+    rules:
+      - alert: StreamStalled
+        # Producing but not processing: Kafka grows while the stream writes nothing.
+        expr: increase(kafka_topic_messages_total{topic="ride-requests"}[2m]) > 0 and stream_last_update_age_seconds > 120
+        labels: {severity: critical}
+        annotations:
+          summary: "Ride events arrive in Kafka but the stream has not written to Redis for 2 min"
+          description: "Kafka receives ride events but the stream has not written to Redis for 2 min"
+
+      - alert: DeadLetterRateHigh
+        expr: rate(stream_events_total{kind="dead_letter"}[5m]) / clamp_min(rate(stream_events_total{kind="ride"}[5m]) + rate(stream_events_total{kind="driver"}[5m]), 1e-9) > 0.02
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "Over 2% of events are rejected to dead-letter (expected ~0.5%)"
+          description: "Over 2% of events rejected to dead-letter (normal ~0.5%)"
+
+  - name: models
+    rules:
+      - alert: ModelDrift
+        # Live error (last 8 scored slots) 20% above what the test set predicts for the same hours.
+        expr: model_live_error_ratio > 1.2 and model_scored_slots >= 4
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.model }} live error is {{ $value | printf \"%.2f\" }}x its test error for these hours"
+          description: "Live forecast error 20% above the held-out test error for the same hours, for 10 min"
+
+      - alert: ExporterSourceDown
+        expr: exporter_source_up == 0
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "Exporter cannot reach {{ $labels.source }}"
+          description: "Exporter cannot reach Redis, Kafka or the API for 2 min"

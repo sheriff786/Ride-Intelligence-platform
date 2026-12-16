@@ -1,0 +1,14 @@
+# Batch pipeline container (infrastructure/docker/pipeline.Dockerfile)
+pyspark==4.0.1
+pyarrow>=17,<27
+pandas>=2.2,<4
+boto3>=1.35,<2
+requests>=2.32,<3
+tqdm>=4.66
+pyyaml>=6
+python-dotenv>=1.0
+psycopg[binary]>=3.2,<4
+geopandas>=1.0,<2
+pyogrio>=0.10
+shapely>=2.0,<3
+pytest>=8

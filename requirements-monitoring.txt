@@ -1,0 +1,6 @@
+# Monitoring + dashboard layer of the pipeline image (Week 5). All free / open source.
+prometheus-client>=0.21,<1   # /metrics on the API and the exporter
+streamlit>=1.40,<2           # operations console (5 pages)
+pydeck>=0.9,<1               # zone-polygon maps (deck.gl)
+plotly>=5.24,<7              # interactive charts
+shapely>=2.0,<3              # WKT zone boundaries -> GeoJSON

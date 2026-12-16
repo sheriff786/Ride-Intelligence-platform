@@ -1,0 +1,230 @@
+# Local stack for the batch (offline) path.
+#   docker compose up -d lake                       start the S3-compatible lake
+#   docker compose run --rm pipeline <command>      run a pipeline job (see Makefile)
+# Neon (metadata, artifacts) is cloud-hosted; its credentials come from .env.local.
+name: ride-intelligence
+
+services:
+  lake:
+    # SeaweedFS stands in for MinIO, whose community images are no longer published.
+    # It speaks the S3 API on :8333; Spark reaches it through the s3a:// connector.
+    image: chrislusf/seaweedfs:latest
+    # The volume server advertises itself as "lake"; resolving that through /etc/hosts
+    # instead of Docker DNS keeps internal uploads working when the VM is under load.
+    hostname: lake
+    mem_reservation: 1g
+    command: >
+      server -dir=/data -ip=lake -ip.bind=0.0.0.0
+      -master.volumeSizeLimitMB=1024 -volume.max=0
+      -filer -filer.port=8888
+      -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
+    ports:
+      - "8333:8333"   # S3 API
+      - "9333:9333"   # master UI
+      - "8888:8888"   # file browser: http://localhost:8888/buckets/data-lake/
+    volumes:
+      - lake-data:/data
+      - ./infrastructure/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:9333/cluster/status || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  mlflow:
+    # Experiment tracking + MLflow model registry (Week 2). Runs from the pipeline image.
+    # Metadata in SQLite and run artifacts under ./mlruns (small: params, metrics, model
+    # files). The serving registry the API reads is Neon meta.model_registry.
+    image: ride-intelligence/pipeline:dev
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000 --workers 1
+      --backend-store-uri sqlite:////app/mlruns/mlflow.db
+      --artifacts-destination /app/mlruns/artifacts
+      --allowed-hosts "localhost:5000,127.0.0.1:5000,mlflow:5000,mlflow"
+    working_dir: /app
+    environment:
+      # Off: MLflow's GenAI job workers (8 processes, ~2 GB); tracking + registry do not need them.
+      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
+    volumes:
+      - ./mlruns:/app/mlruns
+    ports:
+      - "5000:5000"   # MLflow UI: http://localhost:5000
+    mem_limit: 1g
+    restart: unless-stopped
+
+  kafka:
+    # Week 3 event bus. Single-node KRaft broker (no ZooKeeper). Messages are kept 1 hour /
+    # 256 MB per partition: it is a live stream, not storage.
+    image: apache/kafka:3.9.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"     # topics are created by streaming.topics
+      KAFKA_LOG_RETENTION_MS: 3600000
+      KAFKA_LOG_RETENTION_BYTES: 268435456
+      KAFKA_HEAP_OPTS: "-Xmx512m -Xms512m"
+    ports:
+      - "29092:29092"   # from the host: localhost:29092; inside Docker: kafka:9092
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+    mem_limit: 1g
+    restart: unless-stopped
+
+  redis:
+    # Week 3 online feature store: live zone demand/supply and 7 days of 15-min counts.
+    image: redis:7.4-alpine
+    command: redis-server --maxmemory 256mb --maxmemory-policy noeviction --save 300 1 --appendonly no
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 384m
+    restart: unless-stopped
+
+  api:
+    # Week 4 gateway: demand forecasts, ETA, live zones, driver repositioning.
+    # Champions from Neon (registry + object storage), live features from Redis.
+    image: ride-intelligence/pipeline:dev
+    command: uvicorn serving.api:app --host 0.0.0.0 --port 8000
+    working_dir: /app
+    volumes:
+      - .:/app                  # code + .env.local (Neon credentials) + model cache
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "8000:8000"   # API: http://localhost:8000/docs
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\""]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    mem_limit: 1536m
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------ Week 5: monitoring + dashboard
+  # All free and self-hosted: Prometheus + Grafana OSS (no Grafana Cloud), Streamlit.
+  exporter:
+    # Stream / Kafka / marketplace / live model accuracy -> Prometheus (monitoring/exporter.py).
+    image: ride-intelligence/pipeline:dev
+    command: python -m monitoring.exporter
+    working_dir: /app
+    volumes:
+      - .:/app
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      KAFKA_BOOTSTRAP: kafka:9092
+      API_URL: http://api:8000
+    ports:
+      - "9100:9100"   # raw metrics: http://localhost:9100/metrics
+    depends_on:
+      redis:
+        condition: service_healthy
+    mem_limit: 256m
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=3d     # small on purpose: this is a local demo
+      - --storage.tsdb.retention.size=500MB
+    volumes:
+      - ./infrastructure/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"   # http://localhost:9090  (Alerts tab shows the rules)
+    mem_limit: 384m
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana-oss:11.4.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"        # local only: view without logging in
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_USERS_DEFAULT_THEME: dark
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/ride_platform.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./infrastructure/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infrastructure/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana/data
+    ports:
+      - "3000:3000"   # http://localhost:3000  (admin login: admin / admin, first login asks to change it)
+    depends_on:
+      - prometheus
+    mem_limit: 256m
+    restart: unless-stopped
+
+  dashboard:
+    # Operations console: 5 Streamlit pages with TLC zone-polygon maps (dashboard/).
+    image: ride-intelligence/pipeline:dev
+    command: streamlit run dashboard/app.py --server.port 8501 --server.address 0.0.0.0 --server.headless true --browser.gatherUsageStats false
+    working_dir: /app
+    volumes:
+      - .:/app                  # code + .env.local (lake read for zone boundaries)
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      API_URL: http://api:8000
+      PROMETHEUS_URL: http://prometheus:9090
+    ports:
+      - "8501:8501"   # http://localhost:8501
+    depends_on:
+      api:
+        condition: service_healthy
+    mem_limit: 768m
+    restart: unless-stopped
+
+  pipeline:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/pipeline.Dockerfile
+    image: ride-intelligence/pipeline:dev
+    profiles: ["jobs"]          # not started by `up`; used through `docker compose run`
+    working_dir: /app
+    volumes:
+      - .:/app                  # code + data/raw download cache
+    environment:
+      # Lake settings (LAKE_S3_*, LAKE_BUCKET) come from .env.local -> Cloudflare R2.
+      # Without them the jobs fall back to the local SeaweedFS service below.
+      LAKE_LOCAL_ENDPOINT: http://lake:8333
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      KAFKA_BOOTSTRAP: kafka:9092
+      REDIS_URL: redis://redis:6379/0
+      SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-3g}
+    # Docker Desktop has 8 GB; leave room for the lake and the VM itself.
+    mem_limit: 5g
+    depends_on:
+      lake:
+        condition: service_healthy
+
+volumes:
+  lake-data:
+  kafka-data:
+  redis-data:
+  prometheus-data:
+  grafana-data:

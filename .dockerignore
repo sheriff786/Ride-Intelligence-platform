@@ -1,0 +1,12 @@
+.ride/
+.git/
+data/
+node_modules/
+.npm-cache/
+.tmp/
+models/
+research/
+*.pdf
+.env
+.env.local
+mlruns

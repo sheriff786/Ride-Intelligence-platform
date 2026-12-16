@@ -1,0 +1,34 @@
+# Week 3 real-time path: simulator -> Kafka -> Spark Structured Streaming -> Redis.
+# Explained in docs/streaming_architecture.md.
+
+kafka:
+  bootstrap: "kafka:9092"          # KAFKA_BOOTSTRAP overrides (host: localhost:29092)
+  topics:
+    ride_requests: {name: "ride-requests", partitions: 3}   # keyed by pickup zone
+    driver_status: {name: "driver-status", partitions: 3}   # keyed by driver id
+    dead_letter:   {name: "dead-letter",   partitions: 1}   # bad events + the reason
+
+replay:
+  # The simulator replays real requests from Silver for these New York local days.
+  # Mar 16-17 2025 sit in the ML test window, so live features never saw training data.
+  days: ["2025-03-17"]
+  prefix: "gold/replay"            # R2: one small Parquet per day (streaming.prepare_replay)
+  speed: 60                        # 60x: one simulated hour per real minute; 0 = as fast as possible
+  bad_event_rate: 0.005            # share of deliberately broken events (dead-letter test)
+  seed: 7
+
+fleet:
+  drivers: 20000                   # synthetic fleet (real supply is not published); sized by --dry-run: 14% unserved
+  match_radius_zones: 8            # look for a free driver in the pickup zone, then nearest zones
+  start_from_first_hour: true      # initial driver positions follow the first hour's pickups
+
+stream:
+  trigger: "10 seconds"            # micro-batch interval
+  window: "15 minutes"             # same slot as gold/zone_demand and the demand model
+  watermark: "10 minutes"          # accept events up to 10 min late, then close the window
+  checkpoint_dir: ".tmp/checkpoints/zone_stream"
+  max_offsets_per_trigger: 200000
+
+redis:
+  url: "redis://redis:6379/0"      # REDIS_URL overrides (host: redis://localhost:6379/0)
+  history_days: 8                  # keep 8 days of 15-min counts per zone (lag_672 needs 7)

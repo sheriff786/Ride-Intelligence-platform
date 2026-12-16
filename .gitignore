@@ -221,3 +221,47 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ---------------------------------------------------------------------------
+# Ride Intelligence Platform
+# ---------------------------------------------------------------------------
+
+# Secrets: Neon, R2 and API keys live only here
+.env.local
+.env.*.local
+.neon
+
+# Local Python env (named .ride, not .venv) and tool caches
+.ride/
+.npm-cache/
+node_modules/
+
+# Data never goes in git: lake files are in R2, metadata in Neon
+data/
+*.parquet
+*.parquet.part
+*.csv.gz
+
+# Model binaries: champions are in Neon object storage (models/<name>/v<N>/).
+# The small *_meta.json files stay tracked.
+models/*
+!models/*_meta.json
+mlruns/
+mlartifacts/
+*.joblib
+*.pkl
+*.lgb
+*.ubj
+
+# Scratch: logs, Spark checkpoints, model cache, exports
+.tmp/
+checkpoints/
+spark-warehouse/
+metastore_db/
+derby.log
+
+# Editors / OS
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

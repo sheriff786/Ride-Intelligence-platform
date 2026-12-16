@@ -1,0 +1,17 @@
+# Data sources for the batch (offline) path.
+# Week 1 runs on Q1 2025. To widen the scope later, extend `months`, e.g.
+#   python -m data_ingestion.ingest --range 2023-01 2025-12
+
+hvfhv:
+  months: ["2025-01", "2025-02", "2025-03"]
+  url: "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_{ym}.parquet"
+  local_dir: "data/raw/nyc/fhvhv"          # download cache, reused if the file already exists
+  local_name: "fhvhv_{ym}.parquet"
+
+taxi_zones:
+  lookup_url: "https://d37ci6vzurychx.cloudfront.net/misc/taxi_zone_lookup.csv"
+  shapes_url: "https://d37ci6vzurychx.cloudfront.net/misc/taxi_zones.zip"
+  local_dir: "data/raw/nyc/zones"
+  airport_zone_ids: [1, 132, 138]          # EWR, JFK, LaGuardia
+
+source_timezone: "America/New_York"        # TLC timestamps are naive local time

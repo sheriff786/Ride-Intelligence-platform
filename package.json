@@ -1,0 +1,25 @@
+{
+  "dependencies": {
+    "@neon/config": "^1.14.20",
+    "@neon/env": "^2.1.23",
+    "@neon/functions": "^0.11.0",
+    "@neon/realtime": "^0.2.3",
+    "pg": "^8.23.1",
+    "ws": "^8.23.2"
+  },
+  "name": "ride-intelligence-platform",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "neon dev",
+    "smoke:realtime": "tsx --env-file=.env.local scripts/neon/realtime_smoke.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2"
+  }
+}

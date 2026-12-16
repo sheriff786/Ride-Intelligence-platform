@@ -1,0 +1,26 @@
+# Week 4 serving: FastAPI gateway in front of the champion models and the Redis feature store.
+# Explained in docs/serving_architecture.md.
+
+models:
+  demand: {15: demand_h1, 60: demand_h4}   # horizon in minutes -> registry model name
+  eta: eta
+  cache_dir: ".tmp/model_cache"            # champion files downloaded from Neon Object Storage
+
+clock:
+  # "Now" for a historical replay is the newest event the stream has seen (Redis
+  # stream:stats.last_event_ms); a real deployment would use the wall clock.
+  source: stream                           # stream | wall
+
+forecast:
+  cache_per_slot: true                     # all 263 zones are predicted once per 15-min slot
+
+ranking:                                   # driver repositioning
+  candidate_zones: 15                      # nearest zones considered for one driver
+  horizon_minutes: 15                      # use the 15-min demand forecast
+  travel_speed_kmh: 18                     # city average to turn distance into minutes
+  travel_penalty_minutes: 10               # value / (1 + minutes / this): far zones count less
+  top_k: 3
+
+api:
+  host: 0.0.0.0
+  port: 8000
