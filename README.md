@@ -1,15 +1,132 @@
 # Ride Intelligence Platform
 
-Architecture overview and flow diagram: [docs/architecture.md](docs/architecture.md)
+An end-to-end marketplace intelligence platform for ride-hailing, built on **60.3M real NYC
+For-Hire Vehicle trips** (Uber/Lyft, Q1 2025). It forecasts demand in every zone of the city,
+predicts trip duration, tracks live supply against demand, and tells idle drivers where to go.
 
-Demand forecasting (15-min ahead, 261 NYC zones). XGBoost with Poisson objective. Test MAE 4.21 vs 5.19 for the strongest baseline (zone × day-of-week × slot historical mean), an 18.8% improvement. On validation, the model closed ~49% of the gap between the baseline and an approximate Poisson noise floor. Lag features drive most of the signal. Weather adds almost nothing at this horizon (+0.5% MAE when permuted), and the baseline's bias grew 5× on the test period while the model stayed stable.
+It has two paths, both built and tested:
 
+- **Batch:** a Bronze → Silver → Gold data lake on PySpark, feature pipelines, and XGBoost /
+  LightGBM models tracked in MLflow with a champion/challenger registry.
+- **Real time:** a marketplace simulator → Kafka → Spark Structured Streaming → Redis →
+  FastAPI, with Prometheus/Grafana monitoring that scores every live forecast against what
+  actually happened.
 
-Demand forecasting (261 NYC zones, 15-min slots). XGBoost with a Poisson objective, trained on Jan–Feb 2025, validated on Mar 1–15, tested on Mar 16–31.
+## Results
 
-15-min ahead: test MAE 4.21 vs 5.19 baseline (−18.8%)
-60-min ahead: test MAE 4.49 vs 5.19 baseline (−13.5%)
+| Area | Result |
+|---|---|
+| Demand forecast, 15 min ahead (263 zones) | Test MAE **4.17** vs 5.10 for the best baseline: **18.4% better** |
+| Demand forecast, 60 min ahead | Test MAE **4.42** vs 5.10: **13.4% better** |
+| Backtest (6 weekly rolling-origin folds) | Model wins **6 of 6** folds at both horizons; worst fold still +11.2% (15 min) |
+| Trip duration (ETA) | MAE **219 s** vs 249 s for the zone-pair × hour baseline: **12.2% better** |
+| Streaming correctness | Full-day replay: **23,134 / 23,134** zone-slots match batch Gold exactly; **9,307 / 9,307** malformed events dead-lettered |
+| Streaming throughput | 2.15M events for a full day in 46 s; Spark catches up at 50k–106k events/s |
+| API latency | Cached forecast 2–5 ms, ETA ~40 ms, driver recommendation 10 ms |
+| Live model accuracy | On a replayed day outside the training window, live/test error ratio **1.08** (15 min) and **1.07** (60 min): no drift |
+| Monitoring | 25 Grafana panels, 7 Prometheus alert rules (latency, errors, dead letters, model drift) |
 
-Lag features dominate at short horizons. At longer horizons the model shifts its reliance to historical zone patterns. Weather adds <1% at both horizons. During a demand drop in the test period, the baseline's bias grew 5× while the model stayed stable.
+Two findings worth reading in [docs/ml_architecture.md](docs/ml_architecture.md): weather adds
+less than 1% at these horizons, and during a demand drop in the test period the baseline's bias
+grew 5× while the model stayed stable.
 
-Demand module ✅ complete. Models models/ folder mein save hain, aur val predictions
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph BATCH["Batch path"]
+        direction LR
+        SRC[("NYC TLC HVFHV<br/>60.3M trips")] --> ING["Ingestion<br/>sha256, schema check,<br/>idempotent"]
+        ING --> BRZ["Bronze<br/>raw Parquet"] --> SLV["Silver<br/>clean fact_rides<br/>+ DQ flags"] --> GLD["Gold<br/>15-min zone demand,<br/>OD aggregates"]
+        GLD --> ML["Features + training<br/>XGBoost / LightGBM"] --> REG["MLflow +<br/>model registry"]
+    end
+
+    subgraph RT["Real-time path"]
+        direction LR
+        SIM["Simulator<br/>real requests +<br/>20k drivers"] --> KAF[["Kafka<br/>+ dead-letter topic"]]
+        KAF --> SSS["Spark Structured<br/>Streaming"] --> RED[("Redis<br/>online features")]
+        RED --> API["FastAPI<br/>forecast · ETA ·<br/>repositioning"] --> DSH["Streamlit<br/>ops console"]
+        RED --> EXP["Exporter<br/>live accuracy"] --> PRM[("Prometheus")] --> GRF["Grafana"]
+        API --> PRM
+    end
+
+    REG -- "champion models" --> API
+```
+
+Design documents, each with its measured results:
+
+| Document | Covers |
+|---|---|
+| [architecture.md](docs/architecture.md) | Full system, data lake layout, storage budget, design decisions |
+| [ml_architecture.md](docs/ml_architecture.md) | Features, models, backtesting, champion/challenger promotion |
+| [streaming_architecture.md](docs/streaming_architecture.md) | Simulator, Kafka, watermarks, checkpoints, reconciliation |
+| [serving_architecture.md](docs/serving_architecture.md) | API endpoints, online features, driver ranking |
+| [monitoring_architecture.md](docs/monitoring_architecture.md) | Metrics, alerts, live model scoring, dashboard |
+
+## Engineering highlights
+
+- **Training/serving parity.** The API builds live lag features from Redis exactly as training
+  built them from Gold. Scoring 5,000 held-out trips through the serving path gives an ETA MAE of
+  219.2 s, against 218.8 s in the training report.
+- **Exactly-reconcilable streaming.** An idempotent Kafka producer, 10-minute watermarks,
+  checkpointed state and idempotent Redis writes let `make reconcile` check the stream against
+  batch Gold count by count.
+- **Safe model promotion.** A new model becomes champion only if it beats the best baseline by at
+  least 5% and is no worse than the current champion on the same test window.
+- **Drift detection that isn't fooled by volume.** Live error is compared with test error for the
+  same hours of the day (WAPE ratio), so quiet nights and busy rush hours don't cause false alerts.
+- **Built for free tiers.** Every lake write reserves space against a 9 GB cap first, so the
+  lake stays inside Cloudflare R2's free tier.
+- **Data quality.** Ingestion checks checksums and schemas, and is idempotent. Silver carries
+  per-row DQ flags, and a DQ report is published for every partition.
+
+## Tech stack
+
+**Data:** PySpark, Parquet, Cloudflare R2 (S3 API), Neon Postgres + PostGIS<br/>
+**ML:** XGBoost, LightGBM, scikit-learn, MLflow<br/>
+**Streaming:** Kafka, Spark Structured Streaming, Redis<br/>
+**Serving:** FastAPI, Docker Compose<br/>
+**Monitoring and UI:** Prometheus, Grafana, Streamlit, PyDeck
+
+## Quickstart
+
+Prerequisites: Docker Desktop (8 GB memory), a Neon project, and an S3-compatible bucket
+(Cloudflare R2 free tier works). Copy `.env.example` to `.env.local` and fill in the values.
+
+```bash
+make build        # build the pipeline image
+make week1        # ingest Q1 2025, build Bronze/Silver/Gold, data-quality report
+make week2        # features, train demand + ETA models, backtest, register champions
+make week3        # Kafka + Redis; then run `make stream` and `make simulate` in two terminals
+make week4        # API on http://localhost:8000/docs, plus smoke tests
+make week5        # Grafana :3000, Prometheus :9090, ops console :8501
+make test         # unit tests (local Spark, no lake needed)
+```
+
+Every target is listed, with a one-line description, in the [Makefile](Makefile).
+
+## Repository layout
+
+```
+data_ingestion/     download, checksum, schema validation, Bronze load
+data_processing/    Spark Bronze → Silver → Gold, data-quality checks
+ml/                 features, trainers, backtesting, model registry
+streaming/          simulator, Spark Structured Streaming job, reconciliation
+serving/            FastAPI app, forecaster, ETA, driver ranking
+monitoring/         Prometheus exporter, live accuracy scoring, reports
+dashboard/          Streamlit operations console (5 pages)
+infrastructure/     Docker, Grafana, Prometheus, Neon configs
+docs/               architecture and design documents
+tests/unit/         unit tests
+```
+
+## Known limits
+
+- The driver fleet is simulated. Real driver positions aren't published, so drivers stay where
+  they drop off and idle supply builds up at the airports.
+- During a 60× replay, API p95 latency reaches about 470 ms because every model recomputes all
+  263 zones 60 times more often than in real time. In real time, p95 is a few milliseconds.
+
+## License
+
+See [LICENSE](LICENSE).
