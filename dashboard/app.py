@@ -15,6 +15,9 @@ import streamlit as st
 from dashboard import data as D
 from dashboard import viz as V
 
+REFRESH_S = 15
+st.session_state["refresh_s"] = REFRESH_S
+
 st.set_page_config(page_title="Ride Intelligence - Operations Console", page_icon=":material/local_taxi:",
                    layout="wide", initial_sidebar_state="expanded")
 
@@ -25,7 +28,7 @@ pages = [
     st.Page("views/drivers.py", title="Driver Operations", icon=":material/directions_car:"),
     st.Page("views/ml_monitoring.py", title="ML Monitoring", icon=":material/monitoring:"),
 ]
-nav = st.navigation(pages)
+nav = st.navigation(pages, position="top")          # section tabs across the top, as in the design
 
 # ------------------------------------------------------------------ sidebar: clock, health, links
 with st.sidebar:
@@ -45,14 +48,15 @@ with st.sidebar:
     st.divider()
     st.markdown("[Grafana](http://localhost:3000) · [Prometheus](http://localhost:9090) · "
                 "[MLflow](http://localhost:5000) · [API docs](http://localhost:8000/docs)")
-    auto = st.toggle("Auto-refresh every 15 s", value=False, help="Re-reads Redis, the API and Prometheus.")
+    auto = st.toggle(f"Auto-refresh every {REFRESH_S} s", value=False, key="auto_refresh",
+                     help="Re-reads Redis, the API and Prometheus. Pages show LIVE only while this is on.")
 
 st.session_state["_last_full_run"] = time.time()
 
 
-@st.fragment(run_every=15 if auto else None)
+@st.fragment(run_every=REFRESH_S if auto else None)
 def _refresher():
-    if auto and time.time() - st.session_state.get("_last_full_run", 0) > 14:
+    if auto and time.time() - st.session_state.get("_last_full_run", 0) > REFRESH_S - 1:
         st.cache_data.clear()
         st.rerun(scope="app")
 
