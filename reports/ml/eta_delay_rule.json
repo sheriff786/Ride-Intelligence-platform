@@ -1,0 +1,97 @@
+{
+  "level": 0.9,
+  "band_edges_sec": [
+    0,
+    600,
+    1200,
+    2400
+  ],
+  "band_names": [
+    "<10 min",
+    "10-20 min",
+    "20-40 min",
+    ">40 min"
+  ],
+  "ratio_q": [
+    1.5508849557522124,
+    1.375796178343949,
+    1.3001355013550135,
+    1.2646328485278469
+  ],
+  "overall_q": 1.3988591487494515,
+  "calibration": {
+    "n": 2500,
+    "from": "2025-03-16 00:06:23",
+    "to": "2025-03-23 14:11:28"
+  },
+  "test": {
+    "from": "2025-03-23 14:16:51",
+    "to": "2025-03-31 22:59:17",
+    "mondrian": {
+      "n": 2500,
+      "flagged_share": 0.12,
+      "by_band": {
+        "<10 min": {
+          "n": 711,
+          "flagged_share": 0.1083
+        },
+        "10-20 min": {
+          "n": 986,
+          "flagged_share": 0.1237
+        },
+        "20-40 min": {
+          "n": 676,
+          "flagged_share": 0.1183
+        },
+        ">40 min": {
+          "n": 127,
+          "flagged_share": 0.1654
+        }
+      }
+    },
+    "single_q": {
+      "n": 2500,
+      "flagged_share": 0.1152,
+      "by_band": {
+        "<10 min": {
+          "n": 711,
+          "flagged_share": 0.1674
+        },
+        "10-20 min": {
+          "n": 986,
+          "flagged_share": 0.1105
+        },
+        "20-40 min": {
+          "n": 676,
+          "flagged_share": 0.0754
+        },
+        ">40 min": {
+          "n": 127,
+          "flagged_share": 0.0709
+        }
+      }
+    },
+    "fixed_1.15": {
+      "n": 2500,
+      "flagged_share": 0.284,
+      "by_band": {
+        "<10 min": {
+          "n": 711,
+          "flagged_share": 0.3305
+        },
+        "10-20 min": {
+          "n": 986,
+          "flagged_share": 0.2799
+        },
+        "20-40 min": {
+          "n": 676,
+          "flagged_share": 0.2456
+        },
+        ">40 min": {
+          "n": 127,
+          "flagged_share": 0.2598
+        }
+      }
+    }
+  }
+}

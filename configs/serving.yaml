@@ -31,3 +31,7 @@ ranking:                                   # driver repositioning
 api:
   host: 0.0.0.0
   port: 8000
+
+# Fleet console (serving/fleet.py, frontend/): all drivers with map positions and trips.
+fleet:
+  refresh_seconds: 2              # rebuild the all-driver snapshot at most this often

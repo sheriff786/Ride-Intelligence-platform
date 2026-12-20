@@ -199,6 +199,25 @@ services:
     mem_limit: 768m
     restart: unless-stopped
 
+  fleet-console:
+    # React fleet console (frontend/): every driver on a WebGL map, trips, on-time status.
+    # Builds the app and serves it with `vite preview`, which proxies /api to the API.
+    image: node:22-alpine
+    working_dir: /app/frontend
+    command: sh -c "npm ci --no-audit --no-fund && npm run build && npx vite preview --host 0.0.0.0 --port 4173"
+    volumes:
+      - ./frontend:/app/frontend
+      - /app/frontend/node_modules        # Linux packages stay in the container, not in the host folder
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "4173:4173"   # http://localhost:4173
+    depends_on:
+      api:
+        condition: service_healthy
+    mem_limit: 768m
+    restart: unless-stopped
+
   pipeline:
     build:
       context: .

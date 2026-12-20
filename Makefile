@@ -2,7 +2,7 @@
 DC  := docker compose
 RUN := $(DC) run --rm pipeline
 
-.PHONY: up build init ingest zones silver gold dq-report storage storage-cleanup week1 mlflow eta-data train-demand train-eta backtest models ml-report week2 stream-up topics replay-data redis-bootstrap stream simulate simulate-fast monitor reconcile week3 api api-logs api-smoke week4 monitoring exporter-logs eta-eval dashboard monitoring-report week5 integration loadtest loadtest-capacity uncertainty policy-eval copilot-eval week6 test down
+.PHONY: up build init ingest zones silver gold dq-report storage storage-cleanup week1 mlflow eta-data train-demand train-eta backtest models ml-report week2 stream-up topics replay-data redis-bootstrap stream simulate simulate-fast monitor reconcile week3 api api-logs api-smoke week4 monitoring exporter-logs eta-eval dashboard monitoring-report week5 integration loadtest loadtest-capacity uncertainty policy-eval copilot-eval week6 eta-delay console console-dev console-build test down
 
 up:          ## start the S3-compatible lake (SeaweedFS)
 	$(DC) up -d lake
@@ -141,6 +141,19 @@ copilot-eval: ## LLM ops copilot eval against the live API (needs Anthropic cred
 	$(DC) exec api python -m serving.copilot_eval --api http://localhost:8000
 
 week6: test integration api loadtest uncertainty policy-eval
+
+# ---- Fleet console: React + MapLibre + deck.gl (frontend/, design in docs/fleet_console.md)
+eta-delay:   ## calibrate the console's "delayed" rule on held-out ETA trips (reports/ml/eta_delay_rule.json)
+	$(RUN) python -m ml.eta_delay
+
+console:     ## fleet console in Docker on http://localhost:4173 (needs the API; replay for live data)
+	$(DC) up -d fleet-console
+
+console-dev: ## fleet console with hot reload on http://localhost:5173 (needs Node 20+ on the host)
+	cd frontend && npm install && npm run dev
+
+console-build: ## type-check, lint and build the console (frontend/dist)
+	cd frontend && npm ci && npm run lint && npm run build
 
 test:        ## unit tests (local Spark, no lake needed)
 	$(RUN) python -m pytest

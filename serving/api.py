@@ -9,18 +9,24 @@ Week 3 stream. Every response names the model version it used.
 """
 from __future__ import annotations
 
+import gzip
 import hmac
+import json
 import os
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
+import numpy as np
+import redis
 from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi.middleware.gzip import GZipMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, Field
 
 from serving import eta as eta_service
 from serving import explain as explain_service
+from serving import fleet as fleet_view
 from serving import metrics
 from serving import model_store, ranking
 from serving import online_features as OF
@@ -44,6 +50,10 @@ async def lifespan(app: FastAPI):
                           for i, n, b in zip(z["zone_id"], z["zone_name"], z["borough"]) if 1 <= i <= 263]
     STATE["dist"] = ranking.distance_matrix(ranking.zones_key(z))
     _warm_eta()
+    fl = model_store.cfg().get("fleet", {})
+    STATE["fleet"] = fleet_view.Fleet(fleet_view.zone_geometry(), fl.get("refresh_seconds", 2.0))
+    STATE["fleet_redis"] = redis.Redis.from_url(redis_store.redis_url(), decode_responses=True,
+                                                socket_timeout=10, socket_connect_timeout=5)
     bcfg = model_store.cfg().get("eta_batching", {})
     STATE["eta_batcher"] = DynamicBatcher(_score_eta_batch, "eta", bcfg.get("max_batch", 64),
                                           bcfg.get("max_wait_ms", 3))
@@ -61,6 +71,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Ride Intelligence API", version="1.0", lifespan=lifespan,
               description="NYC ride-hailing: zone demand forecasts, trip ETA, live supply/demand, driver repositioning.")
+app.add_middleware(GZipMiddleware, minimum_size=2048)      # /fleet/positions is ~1 MB of JSON before gzip
 
 
 @app.middleware("http")
@@ -294,6 +305,114 @@ def rebalance(n: int = Query(10, ge=1, le=50)):
     spots = ranking.hotspots(ranking.zone_balance(f.fc.table, _free_drivers()), n)
     return {**f.header(), **spots, "undersupplied": _named(spots["undersupplied"]),
             "oversupplied": _named(spots["oversupplied"])}
+
+
+# ------------------------------------------------------------------ fleet console (React frontend)
+def _fleet():
+    return STATE["fleet"].snapshot(STATE["fleet_redis"], STATE["models"].get(model_store.cfg()["models"]["eta"]))
+
+
+def _fleet_clock(snap) -> dict:
+    return {"now_ms": snap.now_ms, "now_local": str(OF.to_local([snap.now_ms // 1000]).iloc[0]),
+            "snapshot_age_ms": int(time.time() * 1000) - snap.built_ms}
+
+
+@app.get("/fleet/summary", tags=["fleet"])
+def fleet_summary():
+    """Driver counts by status (driving = to pickup + on trip) and how many legs run late."""
+    snap, rule = _fleet(), STATE["fleet"].delay_rule
+    return {**_fleet_clock(snap), "counts": snap.counts(),
+            "delay_rule": {"level": rule.get("level"), "band_edges_sec": rule["band_edges_sec"],
+                           "ratio_q": [round(q, 3) for q in rule["ratio_q"]], "source": rule.get("source")}}
+
+
+@app.get("/fleet/drivers", tags=["fleet"])
+def fleet_drivers(status: str = Query("all", pattern="^(all|driving|available|en_route|on_trip|offline|delayed)$"),
+                  q: str = Query("", max_length=60, description="id, name, plate or zone name"),
+                  offset: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=200)):
+    """One page of drivers. Names, plates and vehicles are synthetic (see serving/fleet.py)."""
+    snap, fl = _fleet(), STATE["fleet"]
+    idx = fleet_view.search(snap, fl, STATE["zone_names"], status, q)
+    page = [fleet_view.row(snap, int(i), fl, STATE["zone_names"]) for i in idx[offset:offset + limit]]
+    return {**_fleet_clock(snap), "counts": snap.counts(), "total": int(len(idx)), "offset": offset,
+            "limit": limit, "drivers": page}
+
+
+@app.get("/fleet/drivers/{driver_id}", tags=["fleet"])
+def fleet_driver(driver_id: str):
+    """A driver with the current trip, its route for the map and, when idle, where to go next."""
+    snap, fl = _fleet(), STATE["fleet"]
+    i = snap.index.get(driver_id)
+    if i is None:
+        raise HTTPException(404, f"unknown driver {driver_id}")
+    out = {**_fleet_clock(snap), **fleet_view.row(snap, i, fl, STATE["zone_names"]),
+           "route": fleet_view.route(snap, i, fl), "recommendations": []}
+    if snap.status[i] == "available":
+        try:
+            out["recommendations"] = driver_recommendation(driver_id)["recommendations"][:3]
+        except HTTPException:
+            pass
+    out["last_dispatch"] = STATE["redis"].hgetall(f"dispatch:{driver_id}") or None
+    return out
+
+
+@app.get("/fleet/positions", tags=["fleet"])
+def fleet_positions(accept_encoding: str = Header(default="")):
+    """Every driver's map point, columnar for a WebGL layer: s = 0 available, 1 to pickup,
+    2 on trip, 3 offline; d = 1 when the current leg runs late.
+    Serialized and gzipped once per snapshot (~150 KB gzip for 20k drivers), not per poll."""
+    snap = _fleet()
+    cached = STATE.get("positions_body")
+    if cached is None or cached[0] != snap.built_ms:
+        body = json.dumps({"now_ms": snap.now_ms, "now_local": str(OF.to_local([snap.now_ms // 1000]).iloc[0]),
+                           "built_ms": snap.built_ms, "id": snap.ids,
+                           "lon": np.round(snap.lon, 5).tolist(), "lat": np.round(snap.lat, 5).tolist(),
+                           "s": [fleet_view.STATUS_CODE.get(x, 3) for x in snap.status],
+                           "d": snap.delayed.astype(int).tolist()}, separators=(",", ":")).encode()
+        cached = STATE["positions_body"] = (snap.built_ms, body, gzip.compress(body, compresslevel=5))
+    if "gzip" in accept_encoding:
+        return Response(cached[2], media_type="application/json",
+                        headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
+    return Response(cached[1], media_type="application/json")
+
+
+@app.get("/fleet/zones.geojson", tags=["fleet"])
+def fleet_zones():
+    """Simplified taxi-zone polygons for the map."""
+    body = STATE.get("zones_geojson")
+    if body is None:
+        body = STATE["zones_geojson"] = json.dumps(STATE["fleet"].geo.geojson)
+    return Response(body, media_type="application/geo+json", headers={"Cache-Control": "public, max-age=3600"})
+
+
+@app.get("/fleet/zones/live", tags=["fleet"])
+def fleet_zones_live():
+    """Per zone: free drivers, next-15-min forecast and forecast minus free drivers (for the map tint)."""
+    f = _slot_forecast(model_store.cfg()["ranking"]["horizon_minutes"])
+    free = _free_drivers()
+    fc = f.fc.table.set_index("zone_id")["forecast"]
+    return {**f.header(), "zones": [
+        {"zone_id": z, "free_drivers": int(free.get(z, 0)), "forecast": round(float(fc.get(z, 0.0)), 1),
+         "gap": round(float(fc.get(z, 0.0)) - int(free.get(z, 0)), 1)} for z in redis_store.ZONES]}
+
+
+class Dispatch(BaseModel):
+    zone_id: int = Field(ge=1, le=263)
+
+
+@app.post("/fleet/drivers/{driver_id}/dispatch", tags=["fleet"])
+def fleet_dispatch(driver_id: str, req: Dispatch):
+    """Record an instruction to reposition a driver. There is no driver app: the instruction is
+    stored (dispatch:{id}, 1 h) and shown in the console; the simulator does not act on it."""
+    if not STATE["redis"].exists(f"driver:{driver_id}"):
+        raise HTTPException(404, f"unknown driver {driver_id}")
+    rec = {"zone_id": req.zone_id, "zone_name": STATE["zone_names"].get(req.zone_id, ""),
+           "sent_ms": OF.now_ms(STATE["redis"]), "wall_ms": int(time.time() * 1000)}
+    pipe = STATE["redis"].pipeline(transaction=False)
+    pipe.hset(f"dispatch:{driver_id}", mapping=rec)
+    pipe.expire(f"dispatch:{driver_id}", 3600)
+    pipe.execute()
+    return {"driver_id": driver_id, **rec, "note": "recorded; the replay's drivers do not act on it"}
 
 
 # ------------------------------------------------------------------ GenAI ops copilot

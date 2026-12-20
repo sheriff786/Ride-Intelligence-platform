@@ -50,6 +50,7 @@ flowchart LR
         SIM["Simulator<br/>real requests +<br/>20k drivers"] --> KAF[["Kafka<br/>+ dead-letter topic"]]
         KAF --> SSS["Spark Structured<br/>Streaming"] --> RED[("Redis<br/>online features")]
         RED --> API["FastAPI<br/>forecast · ETA ·<br/>repositioning"] --> DSH["Streamlit<br/>ops console"]
+        API --> FC["React fleet console<br/>MapLibre + deck.gl"]
         RED --> EXP["Exporter<br/>live accuracy"] --> PRM[("Prometheus")] --> GRF["Grafana"]
         API --> PRM
     end
@@ -66,7 +67,18 @@ Design documents, each with its measured results:
 | [streaming_architecture.md](docs/streaming_architecture.md) | Simulator, Kafka, watermarks, checkpoints, reconciliation |
 | [serving_architecture.md](docs/serving_architecture.md) | API endpoints, online features, driver ranking |
 | [monitoring_architecture.md](docs/monitoring_architecture.md) | Metrics, alerts, live model scoring, dashboard |
+| [fleet_console.md](docs/fleet_console.md) | React fleet console: 20k drivers on a WebGL map, trips, calibrated "delayed" alerts, dispatch |
 | [week6_hardening.md](docs/week6_hardening.md) | Load testing and latency fixes, integration test, prediction intervals, explanations, policy evaluation, ops copilot |
+
+## Fleet console
+
+![Fleet console](docs/images/fleet_console_driver.png)
+
+`make console` serves it at http://localhost:4173: every driver on the map with their current
+trip, a predicted arrival, an on-time or delayed status, and a list with search and filters.
+Idle drivers can be sent to the zones the demand model expects to run short. Driver names,
+plates and exact map points are synthetic; statuses, trips and predictions come from the
+replay and the models. Details in [fleet_console.md](docs/fleet_console.md).
 
 ## Engineering highlights
 
@@ -91,6 +103,7 @@ Design documents, each with its measured results:
 **ML:** XGBoost, LightGBM, scikit-learn, MLflow<br/>
 **Streaming:** Kafka, Spark Structured Streaming, Redis<br/>
 **Serving:** FastAPI, Docker Compose<br/>
+**Frontend:** React 19, TypeScript, Vite, MapLibre GL, deck.gl<br/>
 **Monitoring and UI:** Prometheus, Grafana, Streamlit, PyDeck
 
 ## Quickstart
@@ -106,6 +119,7 @@ make week3        # Kafka + Redis; then run `make stream` and `make simulate` in
 make week4        # API on http://localhost:8000/docs, plus smoke tests
 make week5        # Grafana :3000, Prometheus :9090, ops console :8501
 make week6        # integration test, latency gate, prediction intervals, policy evaluation
+make console      # React fleet console on http://localhost:4173 (replay for live data)
 make test         # unit tests (local Spark, no lake needed)
 ```
 
@@ -124,6 +138,7 @@ streaming/          simulator, Spark Structured Streaming job, reconciliation
 serving/            FastAPI app, forecaster, ETA, driver ranking
 monitoring/         Prometheus exporter, live accuracy scoring, reports
 dashboard/          Streamlit operations console (5 pages)
+frontend/           React fleet console (Vite, MapLibre, deck.gl)
 infrastructure/     Docker, Grafana, Prometheus, Neon configs
 docs/               architecture and design documents
 tests/unit/         unit tests
@@ -138,6 +153,10 @@ tests/unit/         unit tests
   The next step is to run the recompute in a separate process.
 - The policy evaluation assumes every driver follows the advice, and its "stay" baseline is
   pessimistic (simulated drivers pile up at the airports): read its gains as an upper bound.
+
+- The fleet console shows positions inferred from zones (a fixed point inside the zone, a
+  straight line for a trip), not GPS, and the replay's drivers don't act on dispatch
+  instructions.
 
 ## License
 

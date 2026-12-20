@@ -15,8 +15,8 @@ from ml import io
 from streaming import redis_store
 from streaming.settings import cfg
 
-STATE_PATTERNS = ["demand:*", "driver:*", "drivers:available:*", "live:*", "stream:stats",
-                  "forecast:*", "accuracy:*"]          # Week 5 forecast log + live accuracy belong to the replay
+STATE_PATTERNS = ["demand:*", "driver:*", "drivers:available:*", "live:*", "stream:stats", "trip:*", "dispatch:*",
+                  "forecast:*", "forecast_iv:*", "accuracy:*"]          # Week 5 forecast log + live accuracy belong to the replay
 
 
 def reset(r) -> int:

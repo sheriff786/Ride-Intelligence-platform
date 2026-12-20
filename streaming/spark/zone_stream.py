@@ -8,6 +8,7 @@ Two queries share one Kafka source (topics ride-requests and driver-status):
   events   every event, each micro-batch:
              * invalid ones (same rules as streaming.events.validate) -> Kafka dead-letter,
                with the reason and the original payload;
+             * valid ride_requested -> Redis trip:{ride_id} (pickup, drop-off, request time);
              * valid driver_status: latest per driver -> Redis availability sets;
              * counters + the live per-zone snapshot (requests, free drivers, ratio).
 
@@ -103,6 +104,10 @@ def handle_events(batch: DataFrame, batch_id: int) -> None:
          .option("topic", topic("dead_letter")).save())
 
     good = batch.where(F.col("reason").isNull())
+    trips = (good.where(F.col("event_type") == "ride_requested")
+             .select("ride_id", "pickup_zone_id", "dropoff_zone_id",
+                     (F.unix_micros("event_ts") / 1000).cast("long").alias("request_ms")))
+    redis_store.write_trips(r, (x.asDict() for x in trips.toLocalIterator()))
     latest = (good.where(F.col("event_type") == "driver_status")
               .withColumn("rn", F.row_number().over(Window.partitionBy("driver_id").orderBy(F.col("event_ts").desc())))
               .where("rn = 1")

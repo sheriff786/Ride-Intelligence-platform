@@ -3,6 +3,9 @@
     demand:{zone}               hash  slot start (UTC epoch s) -> ride requests in that 15-min slot
     drivers:available:{zone}    set   ids of drivers currently free in the zone
     driver:{id}                 hash  status, zone_id, event_ms, ride_id (latest event wins)
+    trip:{ride_id}              hash  pickup_zone_id, dropoff_zone_id, request_ms from the request;
+                                      driver_id, en_route_ms, on_trip_ms, completed_ms from the
+                                      driver events that were applied (expires after TRIP_TTL_SEC)
     live:{zone}                 hash  slot_start, requests_slot, requests_prev_slot,
                                       available_drivers, demand_supply_ratio, updated_at
     stream:stats                hash  batches, ride events, driver events, dead letters,
@@ -24,6 +27,7 @@ from streaming.events import MAX_ZONE, MIN_ZONE
 from streaming.settings import cfg, redis_url
 
 SLOT_SEC = 15 * 60
+TRIP_TTL_SEC = 6 * 3600          # wall-clock: long enough for any trip in a 60x replay
 ZONES = range(MIN_ZONE, MAX_ZONE + 1)
 
 
@@ -59,21 +63,47 @@ def demand_history(r: redis.Redis, zone: int, last_slot: int, n_slots: int) -> l
     return [int(v) if v is not None else 0 for v in r.hmget(f"demand:{zone}", fields)]
 
 
+# ------------------------------------------------------------------ trips
+def write_trips(r: redis.Redis, rows: Iterable[dict]) -> int:
+    """rows: ride_requested events as {ride_id, pickup_zone_id, dropoff_zone_id, request_ms}.
+    The fleet view reads them to know where a busy driver is heading."""
+    pipe, n = r.pipeline(transaction=False), 0
+    for x in rows:
+        key = f"trip:{x['ride_id']}"
+        pipe.hset(key, mapping={"pickup_zone_id": int(x["pickup_zone_id"]),
+                                "dropoff_zone_id": int(x["dropoff_zone_id"]), "request_ms": int(x["request_ms"])})
+        pipe.expire(key, TRIP_TTL_SEC)
+        n += 1
+        if n % 5000 == 0:
+            pipe.execute()
+    pipe.execute()
+    return n
+
+
 # ------------------------------------------------------------------ driver supply
 def apply_driver_events(r: redis.Redis, events: list[dict]) -> int:
     """events: latest driver_status per driver in a micro-batch, with event_ms.
-    Moves each driver between zone availability sets; older-than-stored events are ignored."""
+    Moves each driver between zone availability sets; older-than-stored events are ignored.
+    Also stamps the driver's trip: en_route/on_trip on the event's ride, completed on the
+    ride the driver had before becoming available."""
     if not events:
         return 0
     pipe = r.pipeline(transaction=False)
     for e in events:
-        pipe.hmget(f"driver:{e['driver_id']}", "event_ms", "zone_id", "status")
+        pipe.hmget(f"driver:{e['driver_id']}", "event_ms", "zone_id", "status", "ride_id")
     current = pipe.execute()
 
     pipe, applied = r.pipeline(transaction=False), 0
-    for e, (event_ms, zone, status) in zip(events, current):
+    for e, (event_ms, zone, status, prev_ride) in zip(events, current):
         if event_ms is not None and int(event_ms) > e["event_ms"]:
             continue                                   # out of order: a newer state is stored
+        ride = e.get("ride_id")
+        if e["status"] in ("en_route", "on_trip") and ride:
+            pipe.hset(f"trip:{ride}", mapping={"driver_id": e["driver_id"], f"{e['status']}_ms": e["event_ms"]})
+            pipe.expire(f"trip:{ride}", TRIP_TTL_SEC)
+        elif e["status"] == "available" and prev_ride:
+            pipe.hset(f"trip:{prev_ride}", "completed_ms", e["event_ms"])
+            pipe.expire(f"trip:{prev_ride}", TRIP_TTL_SEC)
         if zone is not None and status == "available":
             pipe.srem(f"drivers:available:{zone}", e["driver_id"])
         if e["status"] == "available":

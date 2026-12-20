@@ -156,6 +156,36 @@ Details and every number: [week6_hardening.md](week6_hardening.md).
 | "Did the better model matter for the business?" | Partly. Repositioning is the big win (−84% unserved). The ML forecast beats the heuristic by ~1,800 rides/day only when the fleet is tight, and already matches a perfect forecast for this rule, so the next gains are in the policy. |
 | "How do you stop an LLM from making up numbers?" | The copilot computes nothing: every figure comes from a tool, and a grounding check matches each number in the answer to a tool result. Ungrounded numbers are flagged and counted in the eval. |
 
+## 7. Fleet console (React)
+
+Details and every number: [fleet_console.md](fleet_console.md).
+
+| Problem | What was built | Impact (measured) |
+|---|---|---|
+| Dispatchers had no per-driver view | React + TypeScript console: 20,000 drivers in one deck.gl WebGL layer over MapLibre, a searchable list, a driver card with the route, and "Send to zone" from the repositioning model | All drivers on one screen; 159 KB per refresh (gzip) |
+| The stream only knew zones, not trips | The stream now writes a trip record per ride (pickup, drop-off, timestamps); the trip's progress comes from the ETA model | Trip and ETA for 100% of the driving drivers sampled |
+| Building the view of all drivers took 0.9 s in a single-process API | Profiled: 80% was redis-py packing 20k commands. Replaced with one Lua call per 5,000 drivers, stale-while-revalidate, per-snapshot gzip cache, and a rebuild watchdog | Build **0.92 → 0.12 s**; fleet requests **1–30 ms** |
+| A guessed "delayed" rule (1.15×) flagged 28% of trips | Split-conformal 90% quantile of actual/predicted per band of trip length, calibrated and tested on separate held-out weeks | Alerts on **12%** of held-out trips (target 10%), even across trip lengths; one global threshold spread 7–17% |
+
+### Fleet console resume bullets
+
+- Built a **React/TypeScript fleet console** that renders 20,000 live drivers as one deck.gl WebGL
+  layer, backed by new FastAPI endpoints and trip records added to the Kafka → Spark → Redis
+  stream. Cut the all-driver snapshot from 0.92 s to 0.12 s (Lua batching, stale-while-revalidate),
+  so each request takes 1–30 ms.
+- Replaced a hand-tuned "delayed trip" alert that fired on 28% of trips with a **conformal,
+  per-trip-length threshold** on the ETA model's held-out errors. It fires on 12% (target 10%),
+  evenly across short and long trips.
+
+### More interview talking points
+
+| Question | Answer from this project |
+|---|---|
+| "How did you decide when a trip is late?" | Not by guessing. The first rule (15% + 2 min) flagged 28% of trips. I took the ETA model's held-out errors as ratios and set a 90% conformal threshold per trip-length band, because short trips overrun proportionally more. It was calibrated on one week and tested on the next. |
+| "How do you draw 20,000 moving points in a browser?" | One deck.gl layer with binary attributes: a Float32Array of positions and a Uint8Array of colours, so there is one draw call and no per-point objects. The server sends columns, gzipped once per snapshot. |
+| "Tell me about a production issue." | During a fast replay, one background rebuild ran for about five minutes, and every request got stale data because no other rebuild could start. The fix: a socket timeout, a 30 s watchdog, and generation numbers so a late result never overwrites a newer one, with a test for each. |
+| "What in the console is real?" | Status, trips and predictions come from the replay and the models. Names, plates and the exact points inside a zone are generated, and the UI says so. |
+
 ## Sources
 
 - Model results and backtests: [ml_architecture.md](ml_architecture.md), `reports/ml/*.json`

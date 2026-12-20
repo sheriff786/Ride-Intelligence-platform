@@ -53,6 +53,19 @@ def main() -> None:
     if idle:
         rec = call("driver", "GET", f"/drivers/{idle}/recommendation", lambda b: b["status"] == "available")
     call("rebalance", "GET", "/rebalance?n=5", lambda b: len(b["undersupplied"]) == 5)
+    # fleet console (frontend/)
+    fs = call("fleet summary", "GET", "/fleet/summary",
+              lambda b: b["counts"]["all"] > 0 and b["counts"]["driving"] + b["counts"]["available"]
+              + b["counts"]["offline"] == b["counts"]["all"])
+    call("fleet positions", "GET", "/fleet/positions",
+         lambda b: len(b["id"]) == len(b["lon"]) == len(b["lat"]) == fs["counts"]["all"]
+         and all(-74.3 < x < -73.6 for x in b["lon"]) and all(40.4 < y < 41.0 for y in b["lat"]))
+    page = call("fleet drivers", "GET", "/fleet/drivers?status=driving&limit=20",
+                lambda b: b["drivers"] and all(d["status"] in ("en_route", "on_trip") for d in b["drivers"]))
+    known = sum(bool(d["trip"] and d["trip"]["known"]) for d in page["drivers"])
+    call("fleet driver", "GET", f"/fleet/drivers/{page['drivers'][0]['driver_id']}",
+         lambda b: b["trip"] is not None and (b["route"] is not None) == b["trip"]["known"])
+    call("fleet zones", "GET", "/fleet/zones/live", lambda b: len(b["zones"]) == 263)
     bad = c.get("/forecast/161?horizon=30")
     checks.append(bad.status_code == 400)
     print(f"  {'PASS' if bad.status_code == 400 else 'FAIL'}  GET /forecast/161?horizon=30 (rejected)       {bad.status_code}")
@@ -69,6 +82,9 @@ def main() -> None:
         print(f"driver {idle} idle in {rec['zone_name']}: " + (
             "; ".join(f"go to {x['zone_name']} ({x['travel_minutes']} min, short {x['shortfall']:.0f})" for x in recs)
             or rec["note"]))
+    n = fs["counts"]
+    print(f"fleet: {n['all']:,} drivers, {n['driving']:,} driving ({n['delayed']:,} delayed), "
+          f"{n['available']:,} available; trips known for {known}/{len(page['drivers'])} driving drivers sampled")
     print(f"\n{sum(checks)}/{len(checks)} checks passed")
     sys.exit(0 if all(checks) else 1)
 
