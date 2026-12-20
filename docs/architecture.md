@@ -177,4 +177,4 @@ neon.ts              Neon services: functions, buckets, Realtime, AI Gateway
 | 3 | Kafka, event simulator, Spark Structured Streaming, Redis | ✅ Done. Full-day replay: 23,134/23,134 zone-slots equal batch Gold; 9,307/9,307 bad events dead-lettered ([streaming design](streaming_architecture.md)) |
 | 4 | FastAPI gateway, forecast and ETA endpoints, driver ranking | ✅ Done. 11/11 smoke checks; cached forecast 2-5 ms, ETA ~40 ms; live 08:45 city total within 3% ([serving design](serving_architecture.md)) |
 | 5 | Dashboard, Grafana, model and data monitoring | ✅ Done. 5-page console on TLC zone polygons; Prometheus + Grafana (25 panels, 7 alerts); live MAE scored per slot vs test MAE ([monitoring design](monitoring_architecture.md)) |
-| 6 | Hardening: integration tests, dead-letter handling, latency checks | Planned |
+| 6 | Hardening: integration tests, latency checks; prediction intervals, explanations, policy evaluation, ops copilot | ✅ Done. Integration test passes; p95 at 50 req/s 2,615 → 49 ms; conformal intervals 79.7% / 89.9% coverage; unserved 14.1% → 2.25% in replay ([Week 6](week6_hardening.md)) |

@@ -103,6 +103,59 @@ Interviewers at this level probe every number. State the setup plainly:
 | "How do you stop a bad model shipping?" | The promotion gate: ≥ 5% better than the best baseline and no worse than the current champion on the same test window. Otherwise the model stays a challenger. |
 | "How do you detect drift without false alarms?" | Raw MAE rises with volume, so compare live error with test WAPE for the same hours of the day. A ratio of 1.0 means the model is performing as it did in test, and the alert fires above 1.2 for 10 minutes. |
 
+## 6. Week 6: production hardening and ML depth
+
+Details and every number: [week6_hardening.md](week6_hardening.md).
+
+| Problem | What was built | Impact (measured) |
+|---|---|---|
+| API fell over under load (p95 2.6 s at 50 req/s) | Profiled it. ETA history joins became dense-array lookups, `inplace_predict` replaced the DMatrix, concurrent ETA requests are dynamically batched, forecasts are precomputed with per-key single-flight and stale-while-revalidate | p95 **2,615 ms → 49 ms** at 50 req/s; capacity **95 → 251 req/s**; one ETA call 55 → 11.6 ms with identical predictions |
+| Load test hid overload | Open-loop load generator (Poisson arrivals, latency from the scheduled time: no coordinated omission) and a p95 gate | Showed the old API collapsing between 25 and 50 req/s, which a closed-loop test reports as merely "slow" |
+| Real-time path only unit-tested | Integration test running the real Spark job against real Kafka and Redis, isolated topics and DB | Exact counts, dead letters, checkpoint restart with no double counting, and watermark drop/keep all asserted |
+| Forecasts had no uncertainty | Split conformal prediction; compared absolute, √ŷ-normalized and Mondrian (per volume band) | 80% / 90% intervals cover **79.7% / 89.9%** on unseen data; worst volume band **79.3%** vs 47% for fixed width |
+| "Why did the model say that?" | Exact TreeSHAP attributions; multiplicative under the Poisson log link | Attributions reproduce every prediction (error 0.0), served by `/forecast/{zone}/explain` |
+| Forecast error is not business impact | Counterfactual replay of a real day (593k requests) under 5 dispatch policies with common random numbers | Unserved **14.1% → 2.25%** (-84%) at 20k drivers; coordination **28% fewer** empty trips; ML forecast worth ~1,800 rides/day only when supply is tight |
+| Dispatchers can't query the platform | Claude tool-use copilot over the API, strict schemas, grounding check on every number, refusal fallback, prompt caching, 10-case eval | Built and unit-tested offline; live eval pending API credentials |
+
+### Week 6 resume bullets
+
+- Cut API p95 latency **98%** (2,615 → 49 ms at 50 req/s) and raised capacity **2.6×** (95 → 251
+  req/s) by profiling the hot path. Fixes: replaced per-request pandas joins with dense-array
+  lookups, dynamically batched concurrent model calls, and precomputed forecasts with single-flight
+  caching. Verified with an open-loop load test that avoids coordinated omission.
+- Added **conformal prediction intervals** to zone demand forecasts. Mondrian calibration by volume
+  band held **79–80% coverage in every band** of 403K unseen zone-slots, against 47% for fixed-width
+  intervals. Live interval coverage is monitored next to live MAE.
+- Quantified business impact with a **counterfactual replay** of 593K real requests under 5 dispatch
+  policies. Forecast-driven repositioning cut unserved rides **84%**, and fleet coordination needed
+  **28% fewer** empty trips at the same service level.
+- Built a **GenAI ops copilot** (Claude tool use over 9 read-only API tools). Every number in an
+  answer is checked against the tool results, and an eval harness scores answer accuracy, tool
+  selection, grounding, latency and cost.
+- Wrote an **end-to-end streaming integration test** (real Kafka, Spark and Redis, isolated). It
+  asserts exact counts, dead-letter routing, checkpoint recovery without double counting, and
+  watermark semantics.
+
+### Updated picks by role
+
+| Target role | Bullets |
+|---|---|
+| ML Engineer | latency 98% · conformal intervals · training/serving skew · counterfactual replay |
+| Data Scientist | counterfactual replay · conformal intervals · forecast error (18.4%) · backtest 6/6 |
+| GenAI / Applied AI Engineer | GenAI copilot · grounding + eval · latency 98% · TreeSHAP explanations |
+| Data Engineer | streaming pipeline · integration test · 60.3M-trip lakehouse · storage budget |
+
+### More interview talking points
+
+| Question | Answer from this project |
+|---|---|
+| "How did you find the bottleneck?" | Profiled under load, not in isolation. Alone, ETA took 40 ms; under 16 clients its p50 was 878 ms. cProfile showed pandas hash joins and DMatrix construction, and a thread benchmark showed GIL contention: 16 threads were slower in total than 1. Each fix was measured separately. |
+| "Why open-loop load testing?" | A closed-loop client slows down when the server does, so overload looks like mild slowness. Poisson arrivals with latency from the scheduled time showed the old API collapsing between 25 and 50 req/s. |
+| "What did you try that failed?" | Capping OpenMP threads and malloc arenas cut threads from 336 to 23 but made p99 worse in an A/B, so it was dropped. Weather features add under 1%. |
+| "How do you know the intervals are honest?" | Calibrated on validation, measured on a test window never used before, per hour and per volume band. Fixed-width intervals hit 80% overall but only 47% in busy zones; Mondrian holds it in every band. |
+| "Did the better model matter for the business?" | Partly. Repositioning is the big win (−84% unserved). The ML forecast beats the heuristic by ~1,800 rides/day only when the fleet is tight, and already matches a perfect forecast for this rule, so the next gains are in the policy. |
+| "How do you stop an LLM from making up numbers?" | The copilot computes nothing: every figure comes from a tool, and a grounding check matches each number in the answer to a tool result. Ungrounded numbers are flagged and counted in the eval. |
+
 ## Sources
 
 - Model results and backtests: [ml_architecture.md](ml_architecture.md), `reports/ml/*.json`

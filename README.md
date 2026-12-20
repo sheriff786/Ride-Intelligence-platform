@@ -25,6 +25,10 @@ It has two paths, both built and tested:
 | API latency | Cached forecast 2–5 ms, ETA ~40 ms, driver recommendation 10 ms |
 | Live model accuracy | On a replayed day outside the training window, live/test error ratio **1.08** (15 min) and **1.07** (60 min): no drift |
 | Monitoring | 25 Grafana panels, 7 Prometheus alert rules (latency, errors, dead letters, model drift) |
+| API under load (Week 6) | Open loop at 50 req/s, new slot every 15 s: p95 **2,615 ms → 49 ms**; capacity **95 → 251 req/s** |
+| Forecast intervals | Conformal 80% / 90% intervals cover **79.7% / 89.9%** of the test window; **79.3%** in the worst volume band (fixed width: 47%) |
+| Repositioning policy | Full-day replay at 20,000 drivers: unserved requests **14.1% → 2.25%**; coordination needs **28% fewer** repositioning trips |
+| Streaming integration test | Real Kafka → Spark → Redis: exact counts, dead letters, checkpoint restart and watermark asserted |
 
 Two findings worth reading in [docs/ml_architecture.md](docs/ml_architecture.md): weather adds
 less than 1% at these horizons, and during a demand drop in the test period the baseline's bias
@@ -62,6 +66,7 @@ Design documents, each with its measured results:
 | [streaming_architecture.md](docs/streaming_architecture.md) | Simulator, Kafka, watermarks, checkpoints, reconciliation |
 | [serving_architecture.md](docs/serving_architecture.md) | API endpoints, online features, driver ranking |
 | [monitoring_architecture.md](docs/monitoring_architecture.md) | Metrics, alerts, live model scoring, dashboard |
+| [week6_hardening.md](docs/week6_hardening.md) | Load testing and latency fixes, integration test, prediction intervals, explanations, policy evaluation, ops copilot |
 
 ## Engineering highlights
 
@@ -100,8 +105,12 @@ make week2        # features, train demand + ETA models, backtest, register cham
 make week3        # Kafka + Redis; then run `make stream` and `make simulate` in two terminals
 make week4        # API on http://localhost:8000/docs, plus smoke tests
 make week5        # Grafana :3000, Prometheus :9090, ops console :8501
+make week6        # integration test, latency gate, prediction intervals, policy evaluation
 make test         # unit tests (local Spark, no lake needed)
 ```
+
+The ops copilot (`POST /copilot/ask`, `make copilot-eval`) needs Anthropic credentials:
+`ANTHROPIC_API_KEY` in `.env.local`, or `ant auth login`.
 
 Every target is listed, with a one-line description, in the [Makefile](Makefile).
 
@@ -124,8 +133,11 @@ tests/unit/         unit tests
 
 - The driver fleet is simulated. Real driver positions aren't published, so drivers stay where
   they drop off and idle supply builds up at the airports.
-- During a 60× replay, API p95 latency reaches about 470 ms because every model recomputes all
-  263 zones 60 times more often than in real time. In real time, p95 is a few milliseconds.
+- During a 60× replay, API p99 latency is 0.5–1.2 s: the background recompute of all 263 zones
+  holds Python's GIL for about half a second every 15 s. p95 stays under 65 ms at 100 req/s.
+  The next step is to run the recompute in a separate process.
+- The policy evaluation assumes every driver follows the advice, and its "stay" baseline is
+  pessimistic (simulated drivers pile up at the airports): read its gains as an upper bound.
 
 ## License
 
