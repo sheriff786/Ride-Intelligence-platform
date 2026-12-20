@@ -122,7 +122,7 @@ services:
       interval: 15s
       timeout: 5s
       retries: 20
-    mem_limit: 1536m
+    mem_limit: 2048m          # three champions take ~1.1 GB loaded; peaks at ~1.4 GB under load (Week 6)
     restart: unless-stopped
 
   # ------------------------------------------------------------------ Week 5: monitoring + dashboard

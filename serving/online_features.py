@@ -8,8 +8,8 @@ column exactly as in training. Placeholders are never read for row T: every lag 
 window there ends at L or earlier (the leakage rule `min(lags) >= H`). Target encodings
 come from the model's own training rows (serving.model_store).
 
-ETA. `ml.features.build_eta_features` on the request, with the zone-pair history the model
-was trained with.
+ETA. The same feature code as training (`ml.features.eta_features_from_lookups`), with the
+zone-pair history the model was trained with, indexed once per model (`eta_lookups`).
 """
 from __future__ import annotations
 
@@ -93,4 +93,7 @@ def demand_rows(model: LoadedModel, r, last_slot: int, zone_ids: list[int] | Non
 
 def eta_rows(model: LoadedModel, requests: pd.DataFrame) -> pd.DataFrame:
     """requests: pickup_zone_id, dropoff_zone_id, request_local (NY time), shared_request."""
-    return F.build_eta_features(requests, zones(), model.extras["pair"], model.extras["hourly"])
+    lk = model.extras.get("lookups")
+    if lk is None:                                     # built once per model, then reused
+        lk = model.extras["lookups"] = F.eta_lookups(zones(), model.extras["pair"], model.extras["hourly"])
+    return F.eta_features_from_lookups(requests, lk)

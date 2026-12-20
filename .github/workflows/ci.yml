@@ -1,0 +1,32 @@
+# Unit tests on every push and pull request. They need Java (local Spark) but no lake,
+# no Kafka and no credentials. Integration and load tests need the running stack:
+# run them locally with `make integration` and `make loadtest`.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y libgomp1
+          pip install -r requirements-pipeline.txt -r requirements-ml.txt -r requirements-streaming.txt \
+                      -r requirements-serving.txt -r requirements-monitoring.txt
+      - name: Unit tests
+        env:
+          TZ: UTC
+        run: python -m pytest -q

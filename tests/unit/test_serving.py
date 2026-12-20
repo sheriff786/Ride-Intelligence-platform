@@ -124,3 +124,95 @@ def test_no_recommendation_without_shortage():
     assert ranking.recommend(161, balance, dist) == []
     spots = ranking.hotspots(balance, 2)
     assert spots["total_shortfall"] == 0 and spots["total_idle_surplus"] == 12.0
+
+
+# ------------------------------------------------------------------ Week 6: forecaster under load
+def _slow_model(calls, delay=0.3):
+    import time as _t
+
+    model = model_stub(1)
+
+    def predict(rows):
+        calls.append(len(rows))
+        _t.sleep(delay)                                # a slow recompute
+        return rows["lag_1"].to_numpy()
+
+    model.predict = predict
+    return model
+
+
+def test_forecaster_single_flight(monkeypatch, redis_with, grid):
+    """Many requests for a new slot at once: one computation, everyone gets its result."""
+    import threading
+
+    monkeypatch.setattr(OF, "zones", lambda: ZONES)
+    calls = []
+    model, fc = _slow_model(calls), Forecaster(serve_stale=False)
+    last = int(grid["slot_start_utc"].iloc[500].timestamp())
+    out = []
+    threads = [threading.Thread(target=lambda: out.append(fc.for_slot(model, redis_with, last))) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert calls == [3] and len(out) == 8 and all(o is out[0] for o in out)
+
+
+def test_forecaster_serves_previous_slot_while_recomputing(monkeypatch, redis_with, grid):
+    import threading
+    import time as _t
+
+    monkeypatch.setattr(OF, "zones", lambda: ZONES)
+    calls = []
+    model, fc = _slow_model(calls), Forecaster(serve_stale=True)
+    last = int(grid["slot_start_utc"].iloc[500].timestamp())
+    old = fc.for_slot(model, redis_with, last)
+
+    nxt = last + OF.SLOT_SEC
+    worker = threading.Thread(target=lambda: fc.for_slot(model, redis_with, nxt, allow_stale=False))
+    worker.start()
+    _t.sleep(0.05)                                     # the recompute of the next slot is under way
+    t0 = _t.perf_counter()
+    got = fc.for_slot(model, redis_with, nxt)
+    assert got is old and _t.perf_counter() - t0 < 0.1  # answered at once from the previous slot
+    worker.join()
+    new = fc.for_slot(model, redis_with, nxt)
+    assert new.based_on_slot == nxt and calls == [3, 3]
+
+
+def test_refresher_precomputes_new_slots(monkeypatch, redis_with, grid):
+    import time as _t
+
+    from serving.forecaster import Refresher
+
+    monkeypatch.setattr(OF, "zones", lambda: ZONES)
+    calls = []
+    model, fc = _slow_model(calls, delay=0), Forecaster()
+    slot = {"v": int(grid["slot_start_utc"].iloc[500].timestamp())}
+    ref = Refresher(fc, lambda: [model], redis_with, lambda: slot["v"], interval=0.02)
+    ref.start()
+    _t.sleep(0.15)
+    slot["v"] += OF.SLOT_SEC
+    _t.sleep(0.15)
+    ref.stop()
+    ref.join(timeout=2)
+    assert calls == [3, 3]                             # each slot computed once, before any request
+    assert fc.for_slot(model, redis_with, slot["v"]).based_on_slot == slot["v"] and calls == [3, 3]
+
+
+def test_array_score_matches_recommend():
+    """ml/policy_eval.py uses ranking.score; it must rank exactly like the API's recommend()."""
+    from serving.model_store import cfg
+
+    dist = ranking.distance_matrix(ranking.zones_key(ZONES))
+    forecast = pd.DataFrame({"zone_id": [161, 236, 132], "forecast": [5.0, 30.0, 40.0]})
+    free = {161: 20, 236: 2, 132: 0}
+    recs = ranking.recommend(161, ranking.zone_balance(forecast, free), dist)
+    r = cfg()["ranking"]
+    near = dist.loc[161].nsmallest(r["candidate_zones"])
+    s = ranking.score(forecast.set_index("zone_id").loc[near.index, "forecast"].to_numpy(),
+                      np.array([free[z] for z in near.index]), near.to_numpy() / r["travel_speed_kmh"] * 60,
+                      r["travel_penalty_minutes"])
+    by_zone = dict(zip(near.index, s))
+    assert [x["zone_id"] for x in recs] == [z for z in sorted(by_zone, key=lambda z: -by_zone[z]) if by_zone[z] > 0]
+    assert all(abs(by_zone[x["zone_id"]] - x["score"]) < 1e-3 for x in recs)

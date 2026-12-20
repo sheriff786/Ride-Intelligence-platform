@@ -56,9 +56,8 @@ class LoadedModel:
         X = self.frame(df)
         if self.algorithm == "lightgbm":
             return self.booster.predict(X)
-        import xgboost as xgb
-
-        return self.booster.predict(xgb.DMatrix(X, enable_categorical=True))
+        # inplace_predict skips building a DMatrix: same numbers, ~2x faster for small batches.
+        return self.booster.inplace_predict(X)
 
     def info(self) -> dict:
         m = self.meta.get("metrics", {})
@@ -111,6 +110,18 @@ def _demand_target_encoding(meta: dict, folder: pathlib.Path) -> dict[str, pd.Da
             "coarse": te[["zone_id", "zone_mean_train"]].drop_duplicates().astype({"zone_mean_train": "float32"})}
 
 
+def _conformal(name: str, version: int, folder: pathlib.Path) -> dict | None:
+    """Prediction-interval calibration (ml/uncertainty.py), if one was made for this version."""
+    path = folder / "conformal.json"
+    if not path.exists():
+        try:                                           # made after the model files were cached
+            neon.storage_client().download_file(neon.artifact_bucket(), f"models/{name}/v{version}/conformal.json", str(path))
+        except Exception:
+            return None
+    c = json.loads(path.read_text(encoding="utf-8"))
+    return c if c.get("version") == version else None
+
+
 def _eta_history(folder: pathlib.Path) -> dict[str, pd.DataFrame]:
     h = pd.read_parquet(folder / "od_history.parquet")
     pair = h[["pickup_zone_id", "dropoff_zone_id", "od_trips", "od_mean_duration", "od_speed_kmh"]].drop_duplicates(
@@ -128,6 +139,7 @@ def load(name: str) -> LoadedModel:
     model = LoadedModel(name, champ["version"], champ["algorithm"], meta, _booster(folder, champ["algorithm"]))
     if name.startswith("demand"):
         model.extras = _demand_target_encoding(meta, folder)
+        model.extras["conformal"] = _conformal(name, champ["version"], folder)
     elif name == "eta":
         model.extras = _eta_history(folder)
     return model

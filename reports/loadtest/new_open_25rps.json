@@ -1,0 +1,66 @@
+{
+  "label": "new_open_25rps",
+  "run_at_utc": "2026-12-17T15:44:42+00:00",
+  "settings": {
+    "duration": 60.0,
+    "concurrency": 16,
+    "rate": 25.0,
+    "slot_every": 15,
+    "start_local": "2025-03-17 08:00",
+    "label": "new_open_25rps",
+    "max_p95_ms": null,
+    "seed": 7
+  },
+  "slot_changes": 4,
+  "overall": {
+    "requests": 1504,
+    "errors": 0,
+    "p50_ms": 7.4,
+    "p95_ms": 46.7,
+    "p99_ms": 680.8,
+    "max_ms": 1125.6,
+    "throughput_rps": 25.0
+  },
+  "by_endpoint": {
+    "/eta": {
+      "requests": 292,
+      "errors": 0,
+      "p50_ms": 29.5,
+      "p95_ms": 54.4,
+      "p99_ms": 254.5,
+      "max_ms": 282.1
+    },
+    "/forecast": {
+      "requests": 226,
+      "errors": 0,
+      "p50_ms": 7.7,
+      "p95_ms": 31.7,
+      "p99_ms": 425.7,
+      "max_ms": 1050.7
+    },
+    "/forecast/{zone_id}": {
+      "requests": 558,
+      "errors": 0,
+      "p50_ms": 5.6,
+      "p95_ms": 28.8,
+      "p99_ms": 860.4,
+      "max_ms": 1101.6
+    },
+    "/rebalance": {
+      "requests": 188,
+      "errors": 0,
+      "p50_ms": 15.9,
+      "p95_ms": 37.6,
+      "p99_ms": 266.6,
+      "max_ms": 1125.6
+    },
+    "/zones/{zone_id}/live": {
+      "requests": 240,
+      "errors": 0,
+      "p50_ms": 5.9,
+      "p95_ms": 23.7,
+      "p99_ms": 610.4,
+      "max_ms": 751.7
+    }
+  }
+}

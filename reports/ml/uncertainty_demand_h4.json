@@ -1,0 +1,1029 @@
+{
+  "model": "demand_h4",
+  "version": 1,
+  "calibration_rows": 377668,
+  "test_rows": 402916,
+  "test_mae": 4.4162,
+  "recorded_test_mae": 4.416190757864966,
+  "methods": {
+    "absolute": {
+      "quantiles": {
+        "0.80": 6.742119993461003,
+        "0.90": 10.140206868813465
+      },
+      "test": {
+        "0.80": {
+          "coverage": 0.7975,
+          "mean_width": 12.4,
+          "median_width": 13.48,
+          "by_hour": {
+            "0": {
+              "coverage": 0.8334,
+              "mean_width": 12.08,
+              "n": 16832
+            },
+            "1": {
+              "coverage": 0.8797,
+              "mean_width": 11.56,
+              "n": 16832
+            },
+            "2": {
+              "coverage": 0.9177,
+              "mean_width": 11.04,
+              "n": 16832
+            },
+            "3": {
+              "coverage": 0.9354,
+              "mean_width": 10.97,
+              "n": 16832
+            },
+            "4": {
+              "coverage": 0.9365,
+              "mean_width": 11.57,
+              "n": 16832
+            },
+            "5": {
+              "coverage": 0.9253,
+              "mean_width": 12.04,
+              "n": 16832
+            },
+            "6": {
+              "coverage": 0.8639,
+              "mean_width": 12.41,
+              "n": 16832
+            },
+            "7": {
+              "coverage": 0.79,
+              "mean_width": 12.66,
+              "n": 16832
+            },
+            "8": {
+              "coverage": 0.7487,
+              "mean_width": 12.73,
+              "n": 16832
+            },
+            "9": {
+              "coverage": 0.7729,
+              "mean_width": 12.72,
+              "n": 16832
+            },
+            "10": {
+              "coverage": 0.7902,
+              "mean_width": 12.71,
+              "n": 16832
+            },
+            "11": {
+              "coverage": 0.7904,
+              "mean_width": 12.71,
+              "n": 16832
+            },
+            "12": {
+              "coverage": 0.7944,
+              "mean_width": 12.72,
+              "n": 16832
+            },
+            "13": {
+              "coverage": 0.7789,
+              "mean_width": 12.74,
+              "n": 16832
+            },
+            "14": {
+              "coverage": 0.7496,
+              "mean_width": 12.78,
+              "n": 16832
+            },
+            "15": {
+              "coverage": 0.7426,
+              "mean_width": 12.78,
+              "n": 16832
+            },
+            "16": {
+              "coverage": 0.7397,
+              "mean_width": 12.79,
+              "n": 16832
+            },
+            "17": {
+              "coverage": 0.706,
+              "mean_width": 12.8,
+              "n": 16832
+            },
+            "18": {
+              "coverage": 0.7098,
+              "mean_width": 12.77,
+              "n": 16832
+            },
+            "19": {
+              "coverage": 0.7348,
+              "mean_width": 12.73,
+              "n": 16832
+            },
+            "20": {
+              "coverage": 0.7499,
+              "mean_width": 12.66,
+              "n": 16832
+            },
+            "21": {
+              "coverage": 0.7314,
+              "mean_width": 12.61,
+              "n": 16832
+            },
+            "22": {
+              "coverage": 0.7419,
+              "mean_width": 12.58,
+              "n": 16832
+            },
+            "23": {
+              "coverage": 0.776,
+              "mean_width": 12.46,
+              "n": 15780
+            }
+          },
+          "worst_hour_coverage": 0.706,
+          "by_airport": {
+            "airport": {
+              "coverage": 0.5011,
+              "mean_width": 11.03,
+              "n": 4596
+            },
+            "other": {
+              "coverage": 0.8009,
+              "mean_width": 12.42,
+              "n": 398320
+            }
+          },
+          "worst_airport_coverage": 0.5011,
+          "by_volume": {
+            "20-50": {
+              "coverage": 0.6949,
+              "mean_width": 13.48,
+              "n": 123427
+            },
+            "5-20": {
+              "coverage": 0.9207,
+              "mean_width": 13.35,
+              "n": 133191
+            },
+            "50+": {
+              "coverage": 0.4513,
+              "mean_width": 13.48,
+              "n": 60376
+            },
+            "<5": {
+              "coverage": 0.9972,
+              "mean_width": 8.61,
+              "n": 85922
+            }
+          },
+          "worst_volume_coverage": 0.4513
+        },
+        "0.90": {
+          "coverage": 0.8988,
+          "mean_width": 18.16,
+          "median_width": 20.28,
+          "by_hour": {
+            "0": {
+              "coverage": 0.9122,
+              "mean_width": 17.45,
+              "n": 16832
+            },
+            "1": {
+              "coverage": 0.9415,
+              "mean_width": 16.48,
+              "n": 16832
+            },
+            "2": {
+              "coverage": 0.9597,
+              "mean_width": 15.53,
+              "n": 16832
+            },
+            "3": {
+              "coverage": 0.9699,
+              "mean_width": 15.35,
+              "n": 16832
+            },
+            "4": {
+              "coverage": 0.9805,
+              "mean_width": 16.34,
+              "n": 16832
+            },
+            "5": {
+              "coverage": 0.978,
+              "mean_width": 17.33,
+              "n": 16832
+            },
+            "6": {
+              "coverage": 0.9513,
+              "mean_width": 18.18,
+              "n": 16832
+            },
+            "7": {
+              "coverage": 0.8972,
+              "mean_width": 18.69,
+              "n": 16832
+            },
+            "8": {
+              "coverage": 0.8759,
+              "mean_width": 18.87,
+              "n": 16832
+            },
+            "9": {
+              "coverage": 0.8959,
+              "mean_width": 18.85,
+              "n": 16832
+            },
+            "10": {
+              "coverage": 0.9068,
+              "mean_width": 18.81,
+              "n": 16832
+            },
+            "11": {
+              "coverage": 0.9063,
+              "mean_width": 18.79,
+              "n": 16832
+            },
+            "12": {
+              "coverage": 0.9096,
+              "mean_width": 18.8,
+              "n": 16832
+            },
+            "13": {
+              "coverage": 0.8981,
+              "mean_width": 18.85,
+              "n": 16832
+            },
+            "14": {
+              "coverage": 0.8795,
+              "mean_width": 18.94,
+              "n": 16832
+            },
+            "15": {
+              "coverage": 0.8728,
+              "mean_width": 18.94,
+              "n": 16832
+            },
+            "16": {
+              "coverage": 0.8657,
+              "mean_width": 18.95,
+              "n": 16832
+            },
+            "17": {
+              "coverage": 0.8391,
+              "mean_width": 18.97,
+              "n": 16832
+            },
+            "18": {
+              "coverage": 0.8366,
+              "mean_width": 18.9,
+              "n": 16832
+            },
+            "19": {
+              "coverage": 0.8568,
+              "mean_width": 18.8,
+              "n": 16832
+            },
+            "20": {
+              "coverage": 0.8639,
+              "mean_width": 18.65,
+              "n": 16832
+            },
+            "21": {
+              "coverage": 0.8418,
+              "mean_width": 18.55,
+              "n": 16832
+            },
+            "22": {
+              "coverage": 0.851,
+              "mean_width": 18.47,
+              "n": 16832
+            },
+            "23": {
+              "coverage": 0.8803,
+              "mean_width": 18.24,
+              "n": 15780
+            }
+          },
+          "worst_hour_coverage": 0.8366,
+          "by_airport": {
+            "airport": {
+              "coverage": 0.5498,
+              "mean_width": 16.47,
+              "n": 4596
+            },
+            "other": {
+              "coverage": 0.9028,
+              "mean_width": 18.17,
+              "n": 398320
+            }
+          },
+          "worst_airport_coverage": 0.5498,
+          "by_volume": {
+            "20-50": {
+              "coverage": 0.8695,
+              "mean_width": 20.28,
+              "n": 123427
+            },
+            "5-20": {
+              "coverage": 0.9838,
+              "mean_width": 19.19,
+              "n": 133191
+            },
+            "50+": {
+              "coverage": 0.6286,
+              "mean_width": 20.28,
+              "n": 60376
+            },
+            "<5": {
+              "coverage": 0.9991,
+              "mean_width": 12.01,
+              "n": 85922
+            }
+          },
+          "worst_volume_coverage": 0.6286
+        }
+      }
+    },
+    "normalized": {
+      "quantiles": {
+        "0.80": 1.3401963423593097,
+        "0.90": 1.7788839225138275
+      },
+      "test": {
+        "0.80": {
+          "coverage": 0.7941,
+          "mean_width": 12.13,
+          "median_width": 11.55,
+          "by_hour": {
+            "0": {
+              "coverage": 0.7894,
+              "mean_width": 10.51,
+              "n": 16832
+            },
+            "1": {
+              "coverage": 0.8122,
+              "mean_width": 8.78,
+              "n": 16832
+            },
+            "2": {
+              "coverage": 0.8306,
+              "mean_width": 7.48,
+              "n": 16832
+            },
+            "3": {
+              "coverage": 0.8407,
+              "mean_width": 7.04,
+              "n": 16832
+            },
+            "4": {
+              "coverage": 0.8485,
+              "mean_width": 7.6,
+              "n": 16832
+            },
+            "5": {
+              "coverage": 0.8458,
+              "mean_width": 8.62,
+              "n": 16832
+            },
+            "6": {
+              "coverage": 0.8294,
+              "mean_width": 10.75,
+              "n": 16832
+            },
+            "7": {
+              "coverage": 0.8038,
+              "mean_width": 13.03,
+              "n": 16832
+            },
+            "8": {
+              "coverage": 0.7956,
+              "mean_width": 14.07,
+              "n": 16832
+            },
+            "9": {
+              "coverage": 0.8063,
+              "mean_width": 13.54,
+              "n": 16832
+            },
+            "10": {
+              "coverage": 0.8123,
+              "mean_width": 13.08,
+              "n": 16832
+            },
+            "11": {
+              "coverage": 0.8038,
+              "mean_width": 12.88,
+              "n": 16832
+            },
+            "12": {
+              "coverage": 0.8047,
+              "mean_width": 12.98,
+              "n": 16832
+            },
+            "13": {
+              "coverage": 0.7994,
+              "mean_width": 13.29,
+              "n": 16832
+            },
+            "14": {
+              "coverage": 0.7771,
+              "mean_width": 13.75,
+              "n": 16832
+            },
+            "15": {
+              "coverage": 0.7752,
+              "mean_width": 13.88,
+              "n": 16832
+            },
+            "16": {
+              "coverage": 0.7766,
+              "mean_width": 14.07,
+              "n": 16832
+            },
+            "17": {
+              "coverage": 0.7537,
+              "mean_width": 14.61,
+              "n": 16832
+            },
+            "18": {
+              "coverage": 0.7549,
+              "mean_width": 14.65,
+              "n": 16832
+            },
+            "19": {
+              "coverage": 0.7725,
+              "mean_width": 14.17,
+              "n": 16832
+            },
+            "20": {
+              "coverage": 0.7682,
+              "mean_width": 13.62,
+              "n": 16832
+            },
+            "21": {
+              "coverage": 0.7458,
+              "mean_width": 13.38,
+              "n": 16832
+            },
+            "22": {
+              "coverage": 0.748,
+              "mean_width": 13.12,
+              "n": 16832
+            },
+            "23": {
+              "coverage": 0.7615,
+              "mean_width": 12.33,
+              "n": 15780
+            }
+          },
+          "worst_hour_coverage": 0.7458,
+          "by_airport": {
+            "airport": {
+              "coverage": 0.5775,
+              "mean_width": 19.02,
+              "n": 4596
+            },
+            "other": {
+              "coverage": 0.7966,
+              "mean_width": 12.06,
+              "n": 398320
+            }
+          },
+          "worst_airport_coverage": 0.5775,
+          "by_volume": {
+            "20-50": {
+              "coverage": 0.7545,
+              "mean_width": 15.4,
+              "n": 123427
+            },
+            "5-20": {
+              "coverage": 0.8014,
+              "mean_width": 9.47,
+              "n": 133191
+            },
+            "50+": {
+              "coverage": 0.6822,
+              "mean_width": 23.26,
+              "n": 60376
+            },
+            "<5": {
+              "coverage": 0.9182,
+              "mean_width": 3.76,
+              "n": 85922
+            }
+          },
+          "worst_volume_coverage": 0.6822
+        },
+        "0.90": {
+          "coverage": 0.8975,
+          "mean_width": 16.05,
+          "median_width": 15.33,
+          "by_hour": {
+            "0": {
+              "coverage": 0.8871,
+              "mean_width": 13.88,
+              "n": 16832
+            },
+            "1": {
+              "coverage": 0.9083,
+              "mean_width": 11.53,
+              "n": 16832
+            },
+            "2": {
+              "coverage": 0.9164,
+              "mean_width": 9.77,
+              "n": 16832
+            },
+            "3": {
+              "coverage": 0.9281,
+              "mean_width": 9.18,
+              "n": 16832
+            },
+            "4": {
+              "coverage": 0.9339,
+              "mean_width": 9.98,
+              "n": 16832
+            },
+            "5": {
+              "coverage": 0.9323,
+              "mean_width": 11.36,
+              "n": 16832
+            },
+            "6": {
+              "coverage": 0.9251,
+              "mean_width": 14.21,
+              "n": 16832
+            },
+            "7": {
+              "coverage": 0.9042,
+              "mean_width": 17.26,
+              "n": 16832
+            },
+            "8": {
+              "coverage": 0.8986,
+              "mean_width": 18.64,
+              "n": 16832
+            },
+            "9": {
+              "coverage": 0.9097,
+              "mean_width": 17.94,
+              "n": 16832
+            },
+            "10": {
+              "coverage": 0.9106,
+              "mean_width": 17.33,
+              "n": 16832
+            },
+            "11": {
+              "coverage": 0.909,
+              "mean_width": 17.07,
+              "n": 16832
+            },
+            "12": {
+              "coverage": 0.9103,
+              "mean_width": 17.19,
+              "n": 16832
+            },
+            "13": {
+              "coverage": 0.906,
+              "mean_width": 17.6,
+              "n": 16832
+            },
+            "14": {
+              "coverage": 0.8887,
+              "mean_width": 18.22,
+              "n": 16832
+            },
+            "15": {
+              "coverage": 0.8886,
+              "mean_width": 18.39,
+              "n": 16832
+            },
+            "16": {
+              "coverage": 0.8847,
+              "mean_width": 18.64,
+              "n": 16832
+            },
+            "17": {
+              "coverage": 0.8741,
+              "mean_width": 19.37,
+              "n": 16832
+            },
+            "18": {
+              "coverage": 0.8726,
+              "mean_width": 19.41,
+              "n": 16832
+            },
+            "19": {
+              "coverage": 0.8877,
+              "mean_width": 18.78,
+              "n": 16832
+            },
+            "20": {
+              "coverage": 0.8805,
+              "mean_width": 18.04,
+              "n": 16832
+            },
+            "21": {
+              "coverage": 0.854,
+              "mean_width": 17.72,
+              "n": 16832
+            },
+            "22": {
+              "coverage": 0.8555,
+              "mean_width": 17.37,
+              "n": 16832
+            },
+            "23": {
+              "coverage": 0.8724,
+              "mean_width": 16.31,
+              "n": 15780
+            }
+          },
+          "worst_hour_coverage": 0.854,
+          "by_airport": {
+            "airport": {
+              "coverage": 0.646,
+              "mean_width": 25.22,
+              "n": 4596
+            },
+            "other": {
+              "coverage": 0.9004,
+              "mean_width": 15.94,
+              "n": 398320
+            }
+          },
+          "worst_airport_coverage": 0.646,
+          "by_volume": {
+            "20-50": {
+              "coverage": 0.877,
+              "mean_width": 20.44,
+              "n": 123427
+            },
+            "5-20": {
+              "coverage": 0.9114,
+              "mean_width": 12.57,
+              "n": 133191
+            },
+            "50+": {
+              "coverage": 0.808,
+              "mean_width": 30.87,
+              "n": 60376
+            },
+            "<5": {
+              "coverage": 0.9684,
+              "mean_width": 4.72,
+              "n": 85922
+            }
+          },
+          "worst_volume_coverage": 0.808
+        }
+      }
+    },
+    "mondrian": {
+      "quantiles": {
+        "0.80": {
+          "<5": 0.9052505347884163,
+          "5-20": 1.3290881279244495,
+          "20-50": 1.4434523170047329,
+          "50+": 1.6822396112246147
+        },
+        "0.90": {
+          "<5": 1.244700072911384,
+          "5-20": 1.7155173393486265,
+          "20-50": 1.8754398960691747,
+          "50+": 2.2338464167966268
+        }
+      },
+      "test": {
+        "0.80": {
+          "coverage": 0.7937,
+          "mean_width": 13.13,
+          "median_width": 11.45,
+          "by_hour": {
+            "0": {
+              "coverage": 0.7675,
+              "mean_width": 11.01,
+              "n": 16832
+            },
+            "1": {
+              "coverage": 0.769,
+              "mean_width": 8.78,
+              "n": 16832
+            },
+            "2": {
+              "coverage": 0.7664,
+              "mean_width": 7.16,
+              "n": 16832
+            },
+            "3": {
+              "coverage": 0.7739,
+              "mean_width": 6.6,
+              "n": 16832
+            },
+            "4": {
+              "coverage": 0.7966,
+              "mean_width": 7.25,
+              "n": 16832
+            },
+            "5": {
+              "coverage": 0.813,
+              "mean_width": 8.44,
+              "n": 16832
+            },
+            "6": {
+              "coverage": 0.8218,
+              "mean_width": 11.09,
+              "n": 16832
+            },
+            "7": {
+              "coverage": 0.8155,
+              "mean_width": 14.27,
+              "n": 16832
+            },
+            "8": {
+              "coverage": 0.8171,
+              "mean_width": 15.73,
+              "n": 16832
+            },
+            "9": {
+              "coverage": 0.8237,
+              "mean_width": 14.9,
+              "n": 16832
+            },
+            "10": {
+              "coverage": 0.8252,
+              "mean_width": 14.25,
+              "n": 16832
+            },
+            "11": {
+              "coverage": 0.8177,
+              "mean_width": 14.0,
+              "n": 16832
+            },
+            "12": {
+              "coverage": 0.8187,
+              "mean_width": 14.13,
+              "n": 16832
+            },
+            "13": {
+              "coverage": 0.8164,
+              "mean_width": 14.54,
+              "n": 16832
+            },
+            "14": {
+              "coverage": 0.7968,
+              "mean_width": 15.17,
+              "n": 16832
+            },
+            "15": {
+              "coverage": 0.7957,
+              "mean_width": 15.36,
+              "n": 16832
+            },
+            "16": {
+              "coverage": 0.7982,
+              "mean_width": 15.65,
+              "n": 16832
+            },
+            "17": {
+              "coverage": 0.783,
+              "mean_width": 16.49,
+              "n": 16832
+            },
+            "18": {
+              "coverage": 0.7804,
+              "mean_width": 16.57,
+              "n": 16832
+            },
+            "19": {
+              "coverage": 0.7973,
+              "mean_width": 15.89,
+              "n": 16832
+            },
+            "20": {
+              "coverage": 0.782,
+              "mean_width": 15.11,
+              "n": 16832
+            },
+            "21": {
+              "coverage": 0.7553,
+              "mean_width": 14.8,
+              "n": 16832
+            },
+            "22": {
+              "coverage": 0.7543,
+              "mean_width": 14.45,
+              "n": 16832
+            },
+            "23": {
+              "coverage": 0.7605,
+              "mean_width": 13.37,
+              "n": 15780
+            }
+          },
+          "worst_hour_coverage": 0.7543,
+          "by_airport": {
+            "airport": {
+              "coverage": 0.6075,
+              "mean_width": 23.2,
+              "n": 4596
+            },
+            "other": {
+              "coverage": 0.7958,
+              "mean_width": 13.01,
+              "n": 398320
+            }
+          },
+          "worst_airport_coverage": 0.6075,
+          "by_volume": {
+            "20-50": {
+              "coverage": 0.7898,
+              "mean_width": 16.59,
+              "n": 123427
+            },
+            "5-20": {
+              "coverage": 0.7973,
+              "mean_width": 9.39,
+              "n": 133191
+            },
+            "50+": {
+              "coverage": 0.7852,
+              "mean_width": 29.19,
+              "n": 60376
+            },
+            "<5": {
+              "coverage": 0.7995,
+              "mean_width": 2.65,
+              "n": 85922
+            }
+          },
+          "worst_volume_coverage": 0.7852
+        },
+        "0.90": {
+          "coverage": 0.8976,
+          "mean_width": 17.17,
+          "median_width": 14.78,
+          "by_hour": {
+            "0": {
+              "coverage": 0.8723,
+              "mean_width": 14.39,
+              "n": 16832
+            },
+            "1": {
+              "coverage": 0.8804,
+              "mean_width": 11.46,
+              "n": 16832
+            },
+            "2": {
+              "coverage": 0.8787,
+              "mean_width": 9.35,
+              "n": 16832
+            },
+            "3": {
+              "coverage": 0.8862,
+              "mean_width": 8.62,
+              "n": 16832
+            },
+            "4": {
+              "coverage": 0.9041,
+              "mean_width": 9.43,
+              "n": 16832
+            },
+            "5": {
+              "coverage": 0.9132,
+              "mean_width": 10.96,
+              "n": 16832
+            },
+            "6": {
+              "coverage": 0.9146,
+              "mean_width": 14.43,
+              "n": 16832
+            },
+            "7": {
+              "coverage": 0.9115,
+              "mean_width": 18.67,
+              "n": 16832
+            },
+            "8": {
+              "coverage": 0.9114,
+              "mean_width": 20.61,
+              "n": 16832
+            },
+            "9": {
+              "coverage": 0.9162,
+              "mean_width": 19.49,
+              "n": 16832
+            },
+            "10": {
+              "coverage": 0.9168,
+              "mean_width": 18.63,
+              "n": 16832
+            },
+            "11": {
+              "coverage": 0.9158,
+              "mean_width": 18.28,
+              "n": 16832
+            },
+            "12": {
+              "coverage": 0.9172,
+              "mean_width": 18.47,
+              "n": 16832
+            },
+            "13": {
+              "coverage": 0.9149,
+              "mean_width": 19.01,
+              "n": 16832
+            },
+            "14": {
+              "coverage": 0.9008,
+              "mean_width": 19.84,
+              "n": 16832
+            },
+            "15": {
+              "coverage": 0.9038,
+              "mean_width": 20.11,
+              "n": 16832
+            },
+            "16": {
+              "coverage": 0.9039,
+              "mean_width": 20.5,
+              "n": 16832
+            },
+            "17": {
+              "coverage": 0.8963,
+              "mean_width": 21.63,
+              "n": 16832
+            },
+            "18": {
+              "coverage": 0.8923,
+              "mean_width": 21.76,
+              "n": 16832
+            },
+            "19": {
+              "coverage": 0.9041,
+              "mean_width": 20.85,
+              "n": 16832
+            },
+            "20": {
+              "coverage": 0.8907,
+              "mean_width": 19.8,
+              "n": 16832
+            },
+            "21": {
+              "coverage": 0.8599,
+              "mean_width": 19.39,
+              "n": 16832
+            },
+            "22": {
+              "coverage": 0.863,
+              "mean_width": 18.93,
+              "n": 16832
+            },
+            "23": {
+              "coverage": 0.874,
+              "mean_width": 17.49,
+              "n": 15780
+            }
+          },
+          "worst_hour_coverage": 0.8599,
+          "by_airport": {
+            "airport": {
+              "coverage": 0.6839,
+              "mean_width": 30.78,
+              "n": 4596
+            },
+            "other": {
+              "coverage": 0.9001,
+              "mean_width": 17.01,
+              "n": 398320
+            }
+          },
+          "worst_airport_coverage": 0.6839,
+          "by_volume": {
+            "20-50": {
+              "coverage": 0.8952,
+              "mean_width": 21.55,
+              "n": 123427
+            },
+            "5-20": {
+              "coverage": 0.9005,
+              "mean_width": 12.12,
+              "n": 133191
+            },
+            "50+": {
+              "coverage": 0.8915,
+              "mean_width": 38.76,
+              "n": 60376
+            },
+            "<5": {
+              "coverage": 0.9011,
+              "mean_width": 3.53,
+              "n": 85922
+            }
+          },
+          "worst_volume_coverage": 0.8915
+        }
+      }
+    }
+  },
+  "chosen": "mondrian"
+}

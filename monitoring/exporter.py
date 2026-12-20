@@ -79,6 +79,12 @@ def score_forecasts(r, model: str, now_s: int) -> int:
         errors = [abs(p - a) for p, a in zip(pred, actual)]
         result = {"mae": round(sum(errors) / len(errors), 4), "zones": len(errors), "abs_err": round(sum(errors), 2),
                   "forecast_total": round(sum(pred), 1), "actual_total": sum(actual)}
+        iv = r.hgetall(f"forecast_iv:{model}:{slot}")
+        if iv:                                                 # share of zones inside their 80% interval
+            by_zone = dict(zip(fc, actual))
+            inside = [float(v.split(",")[0]) <= by_zone[int(z)] <= float(v.split(",")[1])
+                      for z, v in iv.items() if int(z) in by_zone]
+            result["coverage_80"] = round(sum(inside) / len(inside), 4) if inside else None
         r.hset(f"accuracy:{model}", str(slot), json.dumps(result))
         r.expire(f"accuracy:{model}", ACCURACY_TTL_SEC)
         scored += 1

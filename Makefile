@@ -2,7 +2,7 @@
 DC  := docker compose
 RUN := $(DC) run --rm pipeline
 
-.PHONY: up build init ingest zones silver gold dq-report storage storage-cleanup week1 mlflow eta-data train-demand train-eta backtest models ml-report week2 stream-up topics replay-data redis-bootstrap stream simulate simulate-fast monitor reconcile week3 api api-logs api-smoke week4 monitoring exporter-logs eta-eval dashboard monitoring-report week5 test down
+.PHONY: up build init ingest zones silver gold dq-report storage storage-cleanup week1 mlflow eta-data train-demand train-eta backtest models ml-report week2 stream-up topics replay-data redis-bootstrap stream simulate simulate-fast monitor reconcile week3 api api-logs api-smoke week4 monitoring exporter-logs eta-eval dashboard monitoring-report week5 integration loadtest loadtest-capacity uncertainty policy-eval copilot-eval week6 test down
 
 up:          ## start the S3-compatible lake (SeaweedFS)
 	$(DC) up -d lake
@@ -120,6 +120,27 @@ dashboard:   ## operations console on http://localhost:8501
 	$(DC) up -d dashboard
 
 week5: api monitoring eta-eval dashboard ## then replay (`make stream` + `make simulate`) to see live accuracy
+
+# ---- Week 6: hardening + ML depth (docs/week6_hardening.md)
+integration: stream-up ## Kafka -> Spark -> Redis end to end, isolated (it-* topics, Redis db 15)
+	$(RUN) python -m pytest -m integration tests/integration -q
+
+loadtest:    ## open-loop latency at 50 req/s while the clock moves a slot every 15 s; fails if p95 > 100 ms
+	$(RUN) python -m serving.loadtest --rate 50 --duration 60 --label ci_open_50rps --max-p95-ms 100
+
+loadtest-capacity: ## closed loop, 16 clients: requests/s at saturation
+	$(RUN) python -m serving.loadtest --concurrency 16 --duration 60 --label capacity_c16
+
+uncertainty: ## conformal 80%/90% prediction intervals for the demand models (reports/ml/uncertainty_*.json)
+	$(RUN) python -m ml.uncertainty
+
+policy-eval: ## replay a day under each repositioning policy: unserved rides (reports/ml/policy_eval.json)
+	$(RUN) python -m ml.policy_eval --drivers 16000 20000 24000
+
+copilot-eval: ## LLM ops copilot eval against the live API (needs Anthropic credentials; costs a few cents)
+	$(DC) exec api python -m serving.copilot_eval --api http://localhost:8000
+
+week6: test integration api loadtest uncertainty policy-eval
 
 test:        ## unit tests (local Spark, no lake needed)
 	$(RUN) python -m pytest

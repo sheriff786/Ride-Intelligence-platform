@@ -8,6 +8,7 @@ Labels are kept low-cardinality: the endpoint label is the route *template*
 Forecast log. Every time a new slot's forecasts are computed, they are written to Redis:
 
     forecast:{model}:{target_slot}    hash  zone_id -> forecast        (expires after 2 days)
+    forecast_iv:{model}:{target_slot} hash  zone_id -> "lo80,hi80"     (80% interval, same expiry)
 
 When that target slot has ended, monitoring/exporter.py reads `demand:{zone}` for the same
 slot and reports the live MAE next to the model's test MAE - the drift check.
@@ -56,4 +57,8 @@ def log_forecast(r, model: str, target_slot: int, table) -> None:
     pipe = r.pipeline(transaction=False)
     pipe.hset(key, mapping={str(int(z)): float(f) for z, f in zip(table["zone_id"], table["forecast"])})
     pipe.expire(key, FORECAST_LOG_TTL_SEC)
+    if "lo80" in table:                                # interval, for live coverage (monitoring/exporter.py)
+        ikey = f"forecast_iv:{model}:{target_slot}"
+        pipe.hset(ikey, mapping={str(int(z)): f"{lo},{hi}" for z, lo, hi in zip(table["zone_id"], table["lo80"], table["hi80"])})
+        pipe.expire(ikey, FORECAST_LOG_TTL_SEC)
     pipe.execute()

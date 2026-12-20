@@ -180,23 +180,66 @@ def od_history(od: pd.DataFrame, smoothing: int) -> tuple[pd.DataFrame, pd.DataF
     return pair, hourly
 
 
+MAX_ZONE_ID = 265            # TLC zone ids run 1..265 (264/265 = unknown); dense tables are sized by this
+
+
+def _dense(df: pd.DataFrame, keys: list[str], col: str, shape: tuple) -> np.ndarray:
+    """One value column of a zone-pair table as a dense array indexed by its keys (NaN = no row)."""
+    dtype = df[col].dtype if pd.api.types.is_float_dtype(df[col]) else np.float64
+    arr = np.full(shape, np.nan, dtype=dtype)
+    idx = tuple(df[k].to_numpy().astype(np.int64) for k in keys)
+    ok = np.logical_and.reduce([(i >= 0) & (i < n) for i, n in zip(idx, shape)])
+    arr[tuple(i[ok] for i in idx)] = df[col].to_numpy()[ok]
+    return arr
+
+
+def _take(arr: np.ndarray, *idx: pd.Series) -> np.ndarray:
+    """arr[idx...] with NaN where a key is outside the table: a left join by array indexing."""
+    keys = [np.asarray(i, dtype=np.int64) for i in idx]
+    ok = np.logical_and.reduce([(k >= 0) & (k < n) for k, n in zip(keys, arr.shape)])
+    out = np.full(len(keys[0]), np.nan, dtype=arr.dtype)
+    out[ok] = arr[tuple(k[ok] for k in keys)]
+    return out
+
+
+def eta_lookups(zones: pd.DataFrame, pair: pd.DataFrame, hourly: pd.DataFrame) -> dict:
+    """The lookup tables of the ETA features, prepared for fast left joins.
+
+    Zone attributes are indexed by zone id; the zone-pair history (59k pairs, 850k
+    pair x hour rows) becomes dense arrays indexed [pickup, dropoff(, hour)], so a lookup is
+    array indexing instead of a hash join. Serving builds this once per model
+    (serving.online_features.eta_rows); training builds it per call in `build_eta_features`."""
+    z = zone_attributes(zones)
+    n = MAX_ZONE_ID + 1
+    pk = ["pickup_zone_id", "dropoff_zone_id"]
+    return {"pu": z.add_prefix("pu_").set_index("pu_zone_id"),
+            "do": z.add_prefix("do_").set_index("do_zone_id"),
+            "pair": {c: _dense(pair, pk, c, (n, n)) for c in ("od_trips", "od_mean_duration", "od_speed_kmh")},
+            "hourly": _dense(hourly, [*pk, "hour"], "od_hour_mean_duration", (n, n, 24))}
+
+
 def build_eta_features(trips: pd.DataFrame, zones: pd.DataFrame,
                        pair: pd.DataFrame, hourly: pd.DataFrame) -> pd.DataFrame:
     """Request-time features for trip duration: where from, where to, when, weather,
     straight-line distance between zone centroids, historical zone-pair travel times."""
-    z = zone_attributes(zones)
-    df = trips.merge(z.add_prefix("pu_").rename(columns={"pu_zone_id": "pickup_zone_id"}), on="pickup_zone_id", how="left")
-    df = df.merge(z.add_prefix("do_").rename(columns={"do_zone_id": "dropoff_zone_id"}), on="dropoff_zone_id", how="left")
+    return eta_features_from_lookups(trips, eta_lookups(zones, pair, hourly))
+
+
+def eta_features_from_lookups(trips: pd.DataFrame, lk: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """`build_eta_features` with prebuilt `eta_lookups`: the one implementation both use."""
+    df = trips.join(lk["pu"], on="pickup_zone_id").join(lk["do"], on="dropoff_zone_id")
     df["centroid_km"] = haversine_km(df["pu_centroid_lat"], df["pu_centroid_lon"],
                                      df["do_centroid_lat"], df["do_centroid_lon"])
     df["same_zone"] = (df["pickup_zone_id"] == df["dropoff_zone_id"]).astype("int8")
     df["shared_request"] = df["shared_request"].fillna(False).astype("int8")
     df = add_calendar(df, ts_local="request_local")
     df = add_weather(df, ts_local="request_local")
-    df = df.merge(pair, on=["pickup_zone_id", "dropoff_zone_id"], how="left")
-    df = df.merge(hourly, on=["pickup_zone_id", "dropoff_zone_id", "hour"], how="left")
+    pu, do = df["pickup_zone_id"], df["dropoff_zone_id"]
+    for col, arr in lk["pair"].items():
+        df[col] = _take(arr, pu, do)
+    df["od_hour_mean_duration"] = _take(lk["hourly"], pu, do, df["hour"])
     df["od_trips"] = df["od_trips"].fillna(0).astype("float32")
-    return df
+    return df.reset_index(drop=True)
 
 
 def eta_feature_columns() -> list[str]:

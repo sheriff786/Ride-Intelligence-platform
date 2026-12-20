@@ -20,10 +20,12 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, Field
 
 from serving import eta as eta_service
+from serving import explain as explain_service
 from serving import metrics
 from serving import model_store, ranking
 from serving import online_features as OF
-from serving.forecaster import Forecaster
+from serving.batcher import DynamicBatcher
+from serving.forecaster import Forecaster, Refresher
 from streaming import redis_store
 
 STATE: dict = {}
@@ -34,11 +36,27 @@ async def lifespan(app: FastAPI):
     STATE["redis"] = redis_store.client()
     STATE["models"] = model_store.load_all()
     metrics.set_models(STATE["models"])
-    STATE["forecaster"] = Forecaster()
+    fcfg = model_store.cfg()["forecast"]
+    STATE["forecaster"] = Forecaster(serve_stale=fcfg.get("serve_stale", True))
     z = OF.zones()
     STATE["zone_names"] = dict(zip(z["zone_id"].astype(int), z["zone_name"]))
+    STATE["zone_list"] = [{"zone_id": int(i), "zone_name": n, "borough": b}
+                          for i, n, b in zip(z["zone_id"], z["zone_name"], z["borough"]) if 1 <= i <= 263]
     STATE["dist"] = ranking.distance_matrix(ranking.zones_key(z))
+    _warm_eta()
+    bcfg = model_store.cfg().get("eta_batching", {})
+    STATE["eta_batcher"] = DynamicBatcher(_score_eta_batch, "eta", bcfg.get("max_batch", 64),
+                                          bcfg.get("max_wait_ms", 3))
+    refresher = None
+    if fcfg.get("precompute", True):
+        refresher = STATE["refresher"] = Refresher(
+            STATE["forecaster"], _demand_models, STATE["redis"],
+            lambda: OF.last_complete_slot(OF.now_ms(STATE["redis"])), fcfg.get("refresh_interval_seconds", 1.0))
+        refresher.start()
     yield
+    if refresher is not None:
+        refresher.stop()
+    STATE["eta_batcher"].stop()
 
 
 app = FastAPI(title="Ride Intelligence API", version="1.0", lifespan=lifespan,
@@ -60,6 +78,25 @@ async def timing(request: Request, call_next):
 
 
 # ------------------------------------------------------------------ helpers
+def _demand_models() -> list[model_store.LoadedModel]:
+    return [STATE["models"][n] for n in model_store.cfg()["models"]["demand"].values() if n in STATE["models"]]
+
+
+def _score_eta_batch(requests: list[dict]) -> list[tuple]:
+    """One model call for a batch of ETA requests (serving.batcher). The champion is read at
+    call time, so a reload applies to the next batch and each answer names its own version."""
+    model = STATE["models"][model_store.cfg()["models"]["eta"]]
+    return [(model.name, model.version, res) for res in eta_service.predict(model, requests)]
+
+
+def _warm_eta() -> None:
+    """Build the ETA lookup tables at start-up, not on the first request."""
+    model = STATE["models"].get(model_store.cfg()["models"]["eta"])
+    if model is not None:
+        eta_service.predict(model, [{"pickup_zone_id": 161, "dropoff_zone_id": 132,
+                                     "request_time": datetime(2025, 3, 17, 12, tzinfo=timezone.utc)}])
+
+
 def _demand_model(horizon: int) -> model_store.LoadedModel:
     name = model_store.cfg()["models"]["demand"].get(horizon)
     if name is None:
@@ -126,6 +163,33 @@ def models():
     return {name: m.info() for name, m in STATE["models"].items()}
 
 
+@app.get("/models/health", tags=["ops"])
+def models_health():
+    """Champions plus live accuracy: live error vs test error at the same hours (drift above 1.2),
+    and the share of zones that landed inside their 80% prediction interval."""
+    from monitoring import exporter as X
+
+    out = {}
+    for name, m in STATE["models"].items():
+        info = m.info()
+        if name.startswith("demand"):
+            hist = X.accuracy_history(STATE["redis"], name)
+            recent = hist[-X.ROLLING_SLOTS:]
+            ratio = X.error_ratio(name, recent)
+            cov = [x["coverage_80"] for _, x in recent if x.get("coverage_80") is not None]
+            info.update({
+                "live_slots_scored": len(hist),
+                "recent_slots": len(recent),
+                "live_mae_recent": round(sum(x["mae"] for _, x in recent) / len(recent), 3) if recent else None,
+                "live_vs_test_error_ratio": None if ratio is None else round(ratio, 3),
+                "status": "no live data" if ratio is None else ("drifting" if ratio > 1.2 else "healthy"),
+                "live_coverage_80": round(sum(cov) / len(cov), 3) if cov else None,
+                "intervals": (m.extras.get("conformal") or {}).get("method"),
+            })
+        out[name] = info
+    return out
+
+
 @app.post("/admin/reload", tags=["ops"])
 def reload(x_api_key: str = Header(default="")):
     expected = os.environ.get("STATUS_API_KEY", "")
@@ -134,6 +198,7 @@ def reload(x_api_key: str = Header(default="")):
     model_store.cfg.cache_clear()
     STATE["models"] = model_store.load_all()
     metrics.set_models(STATE["models"])
+    _warm_eta()
     return {name: m.info() for name, m in STATE["models"].items()}
 
 
@@ -145,6 +210,20 @@ def forecast_zone(zone_id: int, horizon: int = Query(15, description="minutes ah
     except KeyError:
         raise HTTPException(404, f"unknown zone {zone_id}")
     return {**f.header(), **_named([body])[0]}
+
+
+@app.get("/forecast/{zone_id}/explain", tags=["demand"])
+def forecast_explain(zone_id: int, horizon: int = Query(15, description="minutes ahead: 15 or 60"),
+                     top: int = Query(8, ge=1, le=40)):
+    """Why the model forecasts this: exact TreeSHAP attributions (serving/explain.py)."""
+    f = _slot_forecast(horizon)
+    row = f.fc.table[f.fc.table["zone_id"] == zone_id]
+    if row.empty:
+        raise HTTPException(404, f"unknown zone {zone_id}")
+    model = _demand_model(horizon)
+    return {**f.header(), "zone_id": zone_id, "zone_name": STATE["zone_names"].get(zone_id, ""),
+            "forecast_requests": float(row["forecast"].iloc[0]),
+            "explanation": explain_service.explain_row(model, row.reset_index(drop=True), top)}
 
 
 @app.get("/forecast", tags=["demand"])
@@ -166,12 +245,17 @@ class EtaRequest(BaseModel):
 
 @app.post("/eta", tags=["eta"])
 def eta(req: EtaRequest):
-    model = STATE["models"][model_store.cfg()["models"]["eta"]]
     when = req.request_time or datetime.fromtimestamp(_clock()["now_ms"] / 1000, timezone.utc)
-    [res] = eta_service.predict(model, [{**req.model_dump(), "request_time": when}])
-    return {"model": model.name, "version": model.version, "request_time_utc": when.isoformat(),
+    name, version, res = STATE["eta_batcher"]({**req.model_dump(), "request_time": when})
+    return {"model": name, "version": version, "request_time_utc": when.isoformat(),
             **res, "pickup_zone_name": STATE["zone_names"].get(req.pickup_zone_id, ""),
             "dropoff_zone_name": STATE["zone_names"].get(req.dropoff_zone_id, "")}
+
+
+@app.get("/zones", tags=["live"])
+def zones_list():
+    """All 263 taxi zones: id, name, borough."""
+    return STATE["zone_list"]
 
 
 @app.get("/zones/{zone_id}/live", tags=["live"])
@@ -210,3 +294,35 @@ def rebalance(n: int = Query(10, ge=1, le=50)):
     spots = ranking.hotspots(ranking.zone_balance(f.fc.table, _free_drivers()), n)
     return {**f.header(), **spots, "undersupplied": _named(spots["undersupplied"]),
             "oversupplied": _named(spots["oversupplied"])}
+
+
+# ------------------------------------------------------------------ GenAI ops copilot
+class CopilotQuestion(BaseModel):
+    question: str = Field(min_length=3, max_length=1000, examples=["Where are drivers most needed right now?"])
+
+
+@app.post("/copilot/ask", tags=["copilot"])
+def copilot_ask(q: CopilotQuestion):
+    """Plain-English questions answered by Claude from this API's own endpoints (serving/copilot.py).
+    Returns the answer, every tool call it made, and a grounding check of the numbers it quoted."""
+    from serving import copilot
+
+    try:
+        import anthropic
+    except ImportError:
+        raise HTTPException(503, "copilot unavailable: the anthropic package is not installed")
+    if "copilot" not in STATE:
+        port = model_store.cfg()["api"]["port"]
+        STATE["copilot"] = copilot.Copilot(copilot.http_tools(f"http://127.0.0.1:{port}"))
+    try:
+        return STATE["copilot"].ask(q.question).as_dict()
+    except anthropic.AuthenticationError:
+        raise HTTPException(503, "copilot unavailable: Anthropic credentials were rejected")
+    except TypeError as exc:                           # the SDK found no credentials at all
+        if "authentication" not in str(exc).lower():
+            raise
+        raise HTTPException(503, "copilot unavailable: no Anthropic credentials (set ANTHROPIC_API_KEY)")
+    except anthropic.RateLimitError:
+        raise HTTPException(429, "copilot rate limited; try again shortly")
+    except anthropic.APIConnectionError:
+        raise HTTPException(502, "copilot could not reach the Claude API")

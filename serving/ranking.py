@@ -43,6 +43,14 @@ def zone_balance(forecast: pd.DataFrame, free: dict[int, int]) -> pd.DataFrame:
     return b
 
 
+def score(forecast: np.ndarray, supply: np.ndarray, travel_minutes: np.ndarray, penalty_minutes: float) -> np.ndarray:
+    """The ranking rule on arrays (one entry per candidate zone):
+    max(forecast - supply, 0) / (1 + travel_minutes / penalty_minutes).
+    Used by the offline policy evaluation (ml/policy_eval.py); `recommend` applies the same rule."""
+    shortfall = np.clip(np.asarray(forecast, dtype=np.float64) - supply, 0, None)
+    return shortfall / (1 + np.asarray(travel_minutes, dtype=np.float64) / penalty_minutes)
+
+
 def recommend(driver_zone: int, balance: pd.DataFrame, dist: pd.DataFrame) -> list[dict]:
     r = cfg()["ranking"]
     if driver_zone not in dist.index:

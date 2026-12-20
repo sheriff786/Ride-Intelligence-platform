@@ -13,6 +13,13 @@ clock:
 
 forecast:
   cache_per_slot: true                     # all 263 zones are predicted once per 15-min slot
+  precompute: true                         # background thread computes each new slot as it closes
+  refresh_interval_seconds: 1              # how often it checks the serving clock
+  serve_stale: true                        # during a recompute, answer from the previous slot (labelled)
+
+eta_batching:                              # dynamic batching of concurrent /eta requests (serving/batcher.py)
+  max_batch: 64                            # most requests scored in one model call
+  max_wait_ms: 3                           # longest a request waits for others to join its batch
 
 ranking:                                   # driver repositioning
   candidate_zones: 15                      # nearest zones considered for one driver
